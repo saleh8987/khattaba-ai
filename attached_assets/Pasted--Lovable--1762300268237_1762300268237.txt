@@ -1,0 +1,97 @@
+إليك رد مقترح باللغة الإنجليزية يمكنك مشاركته مع فريق التطوير أو مبرمج الأداة Lovable أو أي مساعد ذكاء صناعي آخر لبناء MVP لتطبيق الخطّابة الذكية:
+
+---
+
+**Prompt Title**: MVP Specification for "Smart Matchmaker AI" (الخطّابة الذكية)
+
+---
+
+**Prompt:**
+
+I'm building a full MVP for a project called "Smart Matchmaker AI" (الخطّابة الذكية) using no-code/AI tools like Replit, N8N, D-ID, OpenAI, Supabase, and Webflow/Framer.
+
+Please help me implement the following MVP flow:
+
+---
+
+### ✅ Core Flow:
+
+1. **Registration**
+
+   * User signs up and chooses role: Male/Female (seeking match).
+   * Option to verify identity (see below).
+
+2. **Identity Verification (Optional at MVP stage):**
+
+   * If inside Saudi Arabia:
+
+     * Integrate with Nafath API (or mock this with a manual ID upload field).
+   * If outside Saudi:
+
+     * Upload ID photo + selfie.
+     * Compare name, birthdate, and photo manually or via Face Verification API (optional for later phase).
+
+3. **AI Matchmaker Interview**
+
+   * Using OpenAI (GPT-4o) for dynamic conversation.
+   * Interview conducted via video avatar (D-ID API) OR fallback to chat-based interface.
+   * Avatar (AI Matchmaker) asks personalized questions and fills out user profile automatically.
+
+4. **Profile Creation**
+
+   * The interview is the questionnaire.
+   * System stores structured answers in Supabase (PostgreSQL DB).
+   * Example questions:
+
+     * Age, region, nationality, tribe/non-tribe, religion, commitment level, smoking, hijab/niqab, education, financials, preferred traits, etc.
+
+5. **AI Matching Engine**
+
+   * Based on structured responses.
+   * Recommend most relevant matches using semantic filters and preferences.
+
+6. **Contact Unlock**
+
+   * Once both parties accept each other, they pay a small fee to unlock contact info.
+   * Once contact info is shared, matching is paused for them.
+   * If the match fails, they can re-enable matching and keep searching.
+
+7. **Discussion with AI Matchmaker (Optional):**
+
+   * Allow user to ask AI matchmaker for suggestions, clarifications, or why this person was recommended.
+   * Optional voice or text.
+
+---
+
+### 🛠️ Tools I Plan to Use:
+
+* **Supabase** → For database (PostgreSQL).
+* **N8N** → For workflow automation between tools (OpenAI ↔ DB ↔ Email ↔ Payment).
+* **D-ID API** → For avatar video interface (optional).
+* **OpenAI GPT-4o** → For AI matchmaker logic & conversations.
+* **Framer / Webflow** → For front-end UI (Arabic).
+* **Stripe / Tap / Moyasar** → For payment gateway (to unlock contact info).
+* **Nafath (mocked)** → For Saudi ID verification.
+* **DeepFace / AWS Rekognition (optional)** → For ID verification outside KSA.
+
+---
+
+### 🧠 Output Required:
+
+* Full front-end/DB/N8N architecture.
+* Clear step-by-step tasks to build MVP.
+* JSON schema for user profiles.
+* Sample prompts to drive AI interviewer.
+* Logic for pausing/resuming matches.
+* Payment flow integration (mock okay for now).
+* Identity verification placeholder (for manual or later automation).
+
+---
+
+**Please make sure everything works in Arabic.**
+
+This MVP will be fully built without a traditional backend engineer — all automation and logic should be achievable with the above tools and AI assistance.
+
+---
+
+هل ترغب أن أجهّز لك هذا كملف Word رسمي أو Doc قابل للتعديل؟

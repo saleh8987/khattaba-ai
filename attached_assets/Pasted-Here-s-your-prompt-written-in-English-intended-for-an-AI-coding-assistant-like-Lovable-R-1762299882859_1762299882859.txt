@@ -1,0 +1,93 @@
+Here's your prompt written in **English**, intended for an AI coding assistant like **Lovable**, **Replit AI**, or **Smol Developer**. The app and website will still be **fully in Arabic** as requested, but the prompt itself is tailored for AI agent consumption:
+
+---
+
+## 🧠 Prompt: Build a Full AI-powered Matchmaking App (Arabic UI)
+
+> **Act as a full-stack AI agent. I want you to build a complete matchmaking app called “الخطّابة الذكية” (Smart Matchmaker AI), fully powered by AI agents, with no human matchmaking. The entire app will be in Arabic, but this prompt is in English.**
+
+---
+
+### 🔧 Features Required:
+
+#### 1. User Interface (Arabic):
+
+* Arabic-only interface, mobile-first responsive.
+* Registration: Full name, gender, nationality, religion, tribe/non-tribe, city, age, education, profession, level of religious commitment, smoking status, type of dress (hijab/niqab/uncovered), marital status, willingness for polygamy, health status.
+* AI video interview with virtual matchmaker (avatar – male or female) in Arabic, records answers via voice or camera (not saved permanently).
+* Post-interview dashboard showing match score, recommended candidates, and communication options.
+* Secure payment screen to unlock contact details.
+
+#### 2. AI Matchmaking Engine:
+
+* Use **OpenAI GPT-4o** to process video interview transcription and generate psychological/personality profile.
+* Compare results with other user profiles for matching.
+* Use **LangChain / vector DB (like Pinecone or Supabase vector)** for semantic matching between profiles.
+
+#### 3. Backend & Automation:
+
+* Use **Supabase** as the primary database.
+* Use **n8n** to automate:
+
+  * Receiving voice/video and extracting answers (via Whisper).
+  * Sending responses to GPT for analysis.
+  * Storing analysis and matching results in DB.
+  * Sending alerts via email/WhatsApp when a match is found.
+  * Triggering re-matching if one party cancels or fails to respond.
+
+#### 4. Identity Verification:
+
+* **Saudi users**: Use **Nafath API** to verify identity via Absher.
+* **Non-Saudis**: Upload ID, match photo via FaceMatch or OCR with name & date of birth using 3rd-party API (AnyVision, Face++, or AWS Rekognition).
+
+#### 5. Match Freezing Mechanism:
+
+* Once both users accept each other and pay to view contact details, freeze match activity for both.
+* If they report “no agreement,” reactivate matching for each separately.
+
+#### 6. Private Discussion with Virtual Matchmaker:
+
+* Allow the user to ask the AI matchmaker:
+  “Why this person?”, “Can you find someone more committed?”, “I don’t like smokers”, etc.
+* Response is in natural spoken Arabic with empathy.
+
+---
+
+### 💰 Monetization Model:
+
+* Free to register and complete AI interview.
+* Pay to unlock contact information of matches (e.g. 49 SAR).
+* Optional: paid priority visibility in matching algorithm.
+
+---
+
+### 🛠 Tools To Use:
+
+| Purpose        | Tool                                 |
+| -------------- | ------------------------------------ |
+| Frontend       | FlutterFlow or Bravo Studio          |
+| Database       | Supabase                             |
+| Video Avatar   | D-ID API                             |
+| Voice-to-text  | Whisper API                          |
+| AI Analysis    | OpenAI GPT-4o                        |
+| Face/OCR       | AnyVision / Face++ / AWS Rekognition |
+| Automation     | n8n                                  |
+| Identity (KSA) | Nafath                               |
+| Payments       | Tap, Moyasar, or Stripe MENA         |
+
+---
+
+### 🔌 Connections:
+
+* Connect n8n to all the APIs above (Supabase, D-ID, Whisper, Nafath, Payment, etc.)
+* Ensure app is deployed to Vercel, Netlify, or Firebase Hosting.
+* All text and interface language must be **Arabic**, including right-to-left UI.
+
+---
+
+Would you like me to:
+
+* Package this into a `.txt` or `.docx` for download?
+* Or write the API call map + n8n workflow in detail?
+
+Let me know, and I’ll prep the next step.
