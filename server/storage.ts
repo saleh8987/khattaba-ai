@@ -121,6 +121,7 @@ export class MemStorage implements IStorage {
       income: "15000-25000",
       religiosity: "ملتزم",
       prayer: "دائماً في المسجد",
+      hijab: null,
       beard: "نعم",
       sect: "سني",
       familyStatus: "عائلة محافظة",
@@ -190,7 +191,14 @@ export class MemStorage implements IStorage {
   }
   
   async createUser(user: InsertUser): Promise<User> {
-    const newUser: User = { ...user, id: this.nextId.user++, createdAt: new Date() };
+    const newUser: User = { 
+      ...user, 
+      id: this.nextId.user++, 
+      createdAt: new Date(),
+      phone: user.phone || null,
+      profileCompleted: user.profileCompleted || false,
+      interviewCompleted: user.interviewCompleted || false
+    };
     this.users.push(newUser);
     return newUser;
   }
@@ -208,7 +216,27 @@ export class MemStorage implements IStorage {
   }
   
   async createProfile(profile: InsertProfile): Promise<Profile> {
-    const newProfile: Profile = { ...profile, id: this.nextId.profile++, updatedAt: new Date() };
+    const newProfile: Profile = { 
+      ...profile, 
+      id: this.nextId.profile++, 
+      updatedAt: new Date(),
+      height: profile.height || null,
+      bodyType: profile.bodyType || null,
+      income: profile.income || null,
+      hijab: profile.hijab || null,
+      beard: profile.beard || null,
+      sect: profile.sect || null,
+      familyStatus: profile.familyStatus || null,
+      children: profile.children || null,
+      wantChildren: profile.wantChildren || null,
+      relocate: profile.relocate || null,
+      bio: profile.bio || null,
+      interests: profile.interests || null,
+      languages: profile.languages || null,
+      personalityTraits: profile.personalityTraits || null,
+      values: profile.values || null,
+      dealBreakers: profile.dealBreakers || null
+    };
     this.profiles.push(newProfile);
     return newProfile;
   }
@@ -226,7 +254,12 @@ export class MemStorage implements IStorage {
   }
   
   async createInterview(interview: InsertInterview): Promise<Interview> {
-    const newInterview: Interview = { ...interview, id: this.nextId.interview++, completedAt: null };
+    const newInterview: Interview = { 
+      ...interview, 
+      id: this.nextId.interview++, 
+      completedAt: null,
+      aiAnalysis: interview.aiAnalysis || null
+    };
     this.interviews.push(newInterview);
     return newInterview;
   }
@@ -244,7 +277,21 @@ export class MemStorage implements IStorage {
   }
   
   async createPreferences(preferences: InsertPreferences): Promise<Preferences> {
-    const newPreferences: Preferences = { ...preferences, id: this.nextId.preferences++, updatedAt: new Date() };
+    const newPreferences: Preferences = { 
+      ...preferences, 
+      id: this.nextId.preferences++, 
+      updatedAt: new Date(),
+      cities: preferences.cities || null,
+      nationalities: preferences.nationalities || null,
+      educationLevels: preferences.educationLevels || null,
+      maritalStatuses: preferences.maritalStatuses || null,
+      religiosity: preferences.religiosity || null,
+      heightMin: preferences.heightMin || null,
+      heightMax: preferences.heightMax || null,
+      acceptsChildren: preferences.acceptsChildren || null,
+      wantChildren: preferences.wantChildren || null,
+      willingToRelocate: preferences.willingToRelocate || null
+    };
     this.preferences.push(newPreferences);
     return newPreferences;
   }
@@ -270,7 +317,20 @@ export class MemStorage implements IStorage {
   }
   
   async createMatch(match: InsertMatch): Promise<Match> {
-    const newMatch: Match = { ...match, id: this.nextId.match++, createdAt: new Date(), updatedAt: new Date() };
+    const newMatch: Match = { 
+      ...match, 
+      id: this.nextId.match++, 
+      createdAt: new Date(), 
+      updatedAt: new Date(),
+      status: match.status || "pending",
+      userAction: match.userAction || null,
+      matchedUserAction: match.matchedUserAction || null,
+      contactUnlocked: match.contactUnlocked || false,
+      unlockedBy: match.unlockedBy || null,
+      unlockedAt: match.unlockedAt || null,
+      frozenAt: match.frozenAt || null,
+      frozenBy: match.frozenBy || null
+    };
     this.matches.push(newMatch);
     return newMatch;
   }
@@ -288,7 +348,15 @@ export class MemStorage implements IStorage {
   }
   
   async createPayment(payment: InsertPayment): Promise<Payment> {
-    const newPayment: Payment = { ...payment, id: this.nextId.payment++, createdAt: new Date(), completedAt: null };
+    const newPayment: Payment = { 
+      ...payment, 
+      id: this.nextId.payment++, 
+      createdAt: new Date(), 
+      completedAt: null,
+      currency: payment.currency || "SAR",
+      stripePaymentIntentId: payment.stripePaymentIntentId || null,
+      stripeSessionId: payment.stripeSessionId || null
+    };
     this.payments.push(newPayment);
     return newPayment;
   }
@@ -310,7 +378,14 @@ export class MemStorage implements IStorage {
   }
   
   async createConversation(conversation: InsertConversation): Promise<Conversation> {
-    const newConversation: Conversation = { ...conversation, id: this.nextId.conversation++, createdAt: new Date(), updatedAt: new Date() };
+    const newConversation: Conversation = { 
+      ...conversation, 
+      id: this.nextId.conversation++, 
+      createdAt: new Date(), 
+      updatedAt: new Date(),
+      status: conversation.status || "active",
+      matchId: conversation.matchId || null
+    };
     this.conversations.push(newConversation);
     return newConversation;
   }
