@@ -3,7 +3,7 @@
  * Sends events to N8N workflow automation
  */
 
-const N8N_WEBHOOK_URL = "https://sakeh.app.n8n.cloud/webhook-test/interview-webhook";
+const N8N_WEBHOOK_URL = "https://sakeh.app.n8n.cloud/webhook/interview-webhook";
 
 export interface N8NEventPayload {
   event: "interview_completed" | "match_created" | "payment_completed" | "profile_completed";

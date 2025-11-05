@@ -310,6 +310,87 @@ routes.post("/api/interviews", isAuthenticated, async (req, res) => {
   }
 });
 
+// AI Chat endpoint for interview
+routes.post("/api/interviews/chat", isAuthenticated, async (req, res) => {
+  try {
+    const { getChatCompletion } = await import("./services/openai");
+    const { messages } = req.body;
+    
+    if (!Array.isArray(messages)) {
+      return res.status(400).json({ message: "Messages must be an array" });
+    }
+    
+    const aiResponse = await getChatCompletion(messages);
+    res.json({ response: aiResponse });
+  } catch (error: any) {
+    console.error("Error getting AI response:", error);
+    res.status(500).json({ message: "Failed to get AI response" });
+  }
+});
+
+// Analyze interview and send to N8N
+routes.post("/api/interviews/analyze", isAuthenticated, async (req, res) => {
+  try {
+    const sessionUser = req.user as any;
+    const userId = sessionUser.claims.sub;
+    const { responses } = req.body;
+    
+    if (!Array.isArray(responses)) {
+      return res.status(400).json({ message: "Responses must be an array" });
+    }
+    
+    // Analyze with OpenAI
+    const { analyzeInterviewResponses } = await import("./services/openai");
+    const analysis = await analyzeInterviewResponses(responses);
+    
+    // Send to N8N webhook for further processing (with error handling)
+    let n8nData = null;
+    try {
+      const n8nResponse = await fetch("https://sakeh.app.n8n.cloud/webhook/interview-webhook", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId,
+          responses,
+          analysis,
+          timestamp: new Date().toISOString(),
+        }),
+      });
+      
+      if (n8nResponse.ok) {
+        n8nData = await n8nResponse.json();
+        console.log("[N8N] Successfully sent interview data and received response");
+      } else {
+        console.warn("[N8N] Webhook returned non-OK status:", n8nResponse.status);
+      }
+    } catch (error) {
+      console.warn("[N8N] Webhook request failed, falling back to OpenAI analysis:", error);
+      // Continue with OpenAI analysis - webhook failure is non-blocking
+    }
+    
+    // Save interview to database
+    const interview = await storage.createInterview({
+      userId,
+      responses,
+      aiAnalysis: n8nData || analysis, // Use N8N response if available, otherwise use OpenAI analysis
+    });
+    
+    // Update user interview completion status
+    await storage.updateUser(userId, { interviewCompleted: true });
+    
+    // Send completion notification
+    await notifyInterviewCompleted(userId, interview);
+    
+    res.json({ 
+      interview,
+      analysis: n8nData || analysis,
+    });
+  } catch (error: any) {
+    console.error("Error analyzing interview:", error);
+    res.status(500).json({ message: "Failed to analyze interview" });
+  }
+});
+
 // ============================================
 // Conversation & Message Endpoints
 // ============================================
