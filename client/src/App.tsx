@@ -7,7 +7,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 // Pages
 import Landing from "@/pages/landing";
 import Interview from "@/pages/interview";
-import ProfileSetup from "@/pages/profile-setup";
+import ProfileSetup from "@/pages/ProfileSetup";
 import Dashboard from "@/pages/dashboard";
 import MatchDetail from "@/pages/match-detail";
 import NotFound from "@/pages/not-found";
