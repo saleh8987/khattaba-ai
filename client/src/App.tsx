@@ -7,7 +7,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 // Pages
 import Landing from "@/pages/landing";
 import Interview from "@/pages/Interview";
-import VideoInterview from "@/pages/VideoInterview";
+import InteractiveInterview from "@/pages/InteractiveInterview";
 import ProfileSetup from "@/pages/ProfileSetup";
 import Dashboard from "@/pages/dashboard";
 import MatchDetail from "@/pages/match-detail";
@@ -18,7 +18,7 @@ function Router() {
     <Switch>
       <Route path="/" component={Landing} />
       <Route path="/interview" component={Interview} />
-      <Route path="/video-interview" component={VideoInterview} />
+      <Route path="/interactive-interview" component={InteractiveInterview} />
       <Route path="/profile-setup" component={ProfileSetup} />
       <Route path="/dashboard" component={Dashboard} />
       <Route path="/match/:id" component={MatchDetail} />

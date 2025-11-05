@@ -213,6 +213,309 @@ routes.post("/api/videoask-webhook", async (req, res) => {
   }
 });
 
+// ============================================
+// HeyGen Interactive Avatar Endpoints
+// ============================================
+
+// Create HeyGen streaming avatar session
+routes.post("/api/heygen/create-session", isAuthenticated, async (req, res) => {
+  try {
+    const sessionUser = req.user as any;
+    const userId = sessionUser.claims.sub;
+    const { language = "ar" } = req.body;
+
+    const HEYGEN_API_KEY = process.env.HEYGEN_API_KEY;
+    
+    if (!HEYGEN_API_KEY) {
+      return res.status(500).json({
+        success: false,
+        message: "HeyGen API key not configured"
+      });
+    }
+
+    // Call HeyGen API to create streaming session
+    const heygenResponse = await fetch("https://api.heygen.com/v1/streaming.new", {
+      method: "POST",
+      headers: {
+        "x-api-key": HEYGEN_API_KEY,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        quality: "high",
+        avatar_name: process.env.HEYGEN_AVATAR_ID || "default",
+        voice: {
+          voice_id: process.env.HEYGEN_VOICE_ID || "ar-SA-HamedNeural",
+          rate: 1.0
+        },
+        language: language,
+        disable_idle_timeout: false
+      })
+    });
+
+    if (!heygenResponse.ok) {
+      const error = await heygenResponse.json();
+      console.error("[HeyGen] Session creation failed:", error);
+      return res.status(heygenResponse.status).json({
+        success: false,
+        message: "Failed to create HeyGen session",
+        error
+      });
+    }
+
+    const sessionInfo = await heygenResponse.json();
+    
+    // Store session info in memory or database if needed
+    console.log(`[HeyGen] Created session for user: ${userId}`);
+    
+    res.json({
+      success: true,
+      sessionInfo,
+      userId
+    });
+  } catch (error: any) {
+    console.error("[HeyGen] Error creating session:", error);
+    res.status(500).json({
+      success: false,
+      message: "Internal server error",
+      error: error.message
+    });
+  }
+});
+
+// Generate next interview question using OpenAI
+routes.post("/api/heygen/next-question", isAuthenticated, async (req, res) => {
+  try {
+    const sessionUser = req.user as any;
+    const userId = sessionUser.claims.sub;
+    const { conversationHistory = [], questionNumber = 1 } = req.body;
+
+    const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
+    
+    if (!OPENAI_API_KEY) {
+      return res.status(500).json({
+        success: false,
+        message: "OpenAI API key not configured"
+      });
+    }
+
+    // Get user profile for context
+    const profile = await storage.getProfile(userId);
+    
+    // Build context for OpenAI
+    const systemPrompt = `أنت محاور ذكي لتطبيق زواج إسلامي يسمى "الخطّابة الذكية". مهمتك طرح أسئلة عميقة ومدروسة لفهم شخصية المتقدم وقيمه ورؤيته للزواج.
+
+قواعد المقابلة:
+- اطرح سؤالاً واحداً فقط في كل مرة
+- اجعل الأسئلة شخصية وعميقة
+- ابنِ على إجابات المتقدم السابقة
+- ركز على: القيم، الأهداف، الأسرة، الدين، الحياة الزوجية، التعامل مع الخلافات
+- استخدم لغة عربية فصحى واضحة
+- كن محترماً ومهنياً
+
+معلومات عن المتقدم:
+${profile ? `
+- الاسم: ${profile.fullName || 'غير محدد'}
+- الجنس: ${profile.gender || 'غير محدد'}
+- العمر: ${profile.age || 'غير محدد'}
+` : 'لا توجد معلومات متاحة'}
+
+رقم السؤال الحالي: ${questionNumber} من 15`;
+
+    const messages = [
+      { role: "system", content: systemPrompt },
+      ...conversationHistory.map((item: any) => ([
+        { role: "assistant", content: item.question },
+        { role: "user", content: item.answer }
+      ])).flat(),
+      { 
+        role: "user", 
+        content: questionNumber === 1 
+          ? "ابدأ المقابلة بسؤال ترحيبي وسؤال أول عن القيم الأساسية" 
+          : "اطرح السؤال التالي بناءً على الإجابات السابقة"
+      }
+    ];
+
+    // Call OpenAI API
+    const openaiResponse = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${OPENAI_API_KEY}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        model: "gpt-4o-mini",
+        messages,
+        temperature: 0.7,
+        max_tokens: 300
+      })
+    });
+
+    if (!openaiResponse.ok) {
+      const error = await openaiResponse.json();
+      console.error("[OpenAI] Question generation failed:", error);
+      return res.status(openaiResponse.status).json({
+        success: false,
+        message: "Failed to generate question",
+        error
+      });
+    }
+
+    const openaiData = await openaiResponse.json();
+    const question = openaiData.choices[0]?.message?.content || "ما هي أهم القيم في حياتك؟";
+
+    console.log(`[HeyGen] Generated question ${questionNumber} for user: ${userId}`);
+
+    res.json({
+      success: true,
+      question,
+      questionNumber
+    });
+  } catch (error: any) {
+    console.error("[HeyGen] Error generating question:", error);
+    res.status(500).json({
+      success: false,
+      message: "Internal server error",
+      error: error.message
+    });
+  }
+});
+
+// Make HeyGen avatar speak text
+routes.post("/api/heygen/speak", isAuthenticated, async (req, res) => {
+  try {
+    const { sessionId, text } = req.body;
+
+    const HEYGEN_API_KEY = process.env.HEYGEN_API_KEY;
+    
+    if (!HEYGEN_API_KEY) {
+      return res.status(500).json({
+        success: false,
+        message: "HeyGen API key not configured"
+      });
+    }
+
+    // Call HeyGen API to make avatar speak
+    const heygenResponse = await fetch("https://api.heygen.com/v1/streaming.task", {
+      method: "POST",
+      headers: {
+        "x-api-key": HEYGEN_API_KEY,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        session_id: sessionId,
+        text,
+        task_type: "talk"
+      })
+    });
+
+    if (!heygenResponse.ok) {
+      const error = await heygenResponse.json();
+      console.error("[HeyGen] Speak command failed:", error);
+      return res.status(heygenResponse.status).json({
+        success: false,
+        message: "Failed to make avatar speak",
+        error
+      });
+    }
+
+    const result = await heygenResponse.json();
+    
+    res.json({
+      success: true,
+      result
+    });
+  } catch (error: any) {
+    console.error("[HeyGen] Error in speak command:", error);
+    res.status(500).json({
+      success: false,
+      message: "Internal server error",
+      error: error.message
+    });
+  }
+});
+
+// Save HeyGen interview results and send to n8n
+routes.post("/api/heygen/save-interview", isAuthenticated, async (req, res) => {
+  try {
+    const sessionUser = req.user as any;
+    const userId = sessionUser.claims.sub;
+    const { conversationData } = req.body;
+
+    if (!conversationData || !Array.isArray(conversationData)) {
+      return res.status(400).json({
+        success: false,
+        message: "conversationData array is required"
+      });
+    }
+
+    // Format responses for storage
+    const responses = conversationData.map((item: any, index: number) => ({
+      question: item.question || `سؤال ${index + 1}`,
+      answer: item.answer || "",
+      questionNumber: index + 1,
+      timestamp: item.timestamp || new Date().toISOString()
+    }));
+
+    // Create or update interview record
+    const existingInterview = await storage.getInterview(userId);
+    
+    if (existingInterview) {
+      await storage.updateInterview(userId, {
+        responses,
+        aiAnalysis: {
+          source: "heygen_interactive",
+          completedAt: new Date().toISOString(),
+          totalQuestions: responses.length
+        }
+      });
+      console.log(`[HeyGen] Updated interview for user: ${userId}`);
+    } else {
+      await storage.createInterview({
+        userId,
+        responses,
+        aiAnalysis: {
+          source: "heygen_interactive",
+          completedAt: new Date().toISOString(),
+          totalQuestions: responses.length
+        }
+      });
+      console.log(`[HeyGen] Created interview for user: ${userId}`);
+    }
+
+    // Update user status
+    await storage.updateUser(userId, {
+      interviewCompleted: true
+    });
+
+    // Send to n8n for enhanced analysis
+    try {
+      await notifyInterviewCompleted(userId, {
+        source: "heygen_interactive",
+        responses: conversationData,
+        completedAt: new Date().toISOString()
+      });
+      console.log(`[HeyGen] Sent interview data to n8n for user: ${userId}`);
+    } catch (n8nError) {
+      console.error("[HeyGen] Failed to notify n8n:", n8nError);
+      // Continue even if n8n fails
+    }
+
+    res.json({
+      success: true,
+      message: "Interview saved successfully",
+      userId,
+      interviewCompleted: true
+    });
+  } catch (error: any) {
+    console.error("[HeyGen] Error saving interview:", error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to save interview",
+      error: error.message
+    });
+  }
+});
+
 // N8N Webhook Test Endpoint
 routes.post("/api/webhooks/test-n8n", isAuthenticated, async (req, res) => {
   try {
