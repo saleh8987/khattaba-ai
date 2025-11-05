@@ -3,7 +3,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useLocation } from "wouter";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Video, Mic, MicOff, CheckCircle, Loader2, AlertCircle } from "lucide-react";
+import { Video, CheckCircle, Loader2, AlertCircle, Phone, PhoneOff } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 export default function InteractiveInterview() {
@@ -13,13 +13,14 @@ export default function InteractiveInterview() {
   
   const [isInitializing, setIsInitializing] = useState(true);
   const [isConnected, setIsConnected] = useState(false);
-  const [isMuted, setIsMuted] = useState(false);
+  const [conversationUrl, setConversationUrl] = useState<string | null>(null);
   const [conversationData, setConversationData] = useState<any[]>([]);
   const [currentQuestion, setCurrentQuestion] = useState(1);
   const [totalQuestions] = useState(15);
+  const [isCallActive, setIsCallActive] = useState(false);
   
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const streamingAvatarRef = useRef<any>(null);
+  const dailyFrameRef = useRef<any>(null);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
     if (!user) {
@@ -27,23 +28,28 @@ export default function InteractiveInterview() {
       return;
     }
 
-    // Initialize HeyGen Streaming Avatar
-    initializeAvatar();
+    // Check if already completed
+    if (user.interviewCompleted) {
+      return;
+    }
+
+    // Initialize Tavus conversation
+    initializeTavusConversation();
 
     return () => {
       // Cleanup on unmount
-      if (streamingAvatarRef.current) {
-        streamingAvatarRef.current.closeSession();
+      if (dailyFrameRef.current) {
+        dailyFrameRef.current.destroy();
       }
     };
   }, [user]);
 
-  const initializeAvatar = async () => {
+  const initializeTavusConversation = async () => {
     try {
       setIsInitializing(true);
       
-      // Create session via backend
-      const response = await fetch("/api/heygen/create-session", {
+      // Create Tavus conversation session via backend
+      const response = await fetch("/api/tavus/create-conversation", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -53,30 +59,27 @@ export default function InteractiveInterview() {
       });
 
       if (!response.ok) {
-        throw new Error("Failed to create HeyGen session");
+        const error = await response.json();
+        throw new Error(error.message || "Failed to create Tavus conversation");
       }
 
-      const { sessionInfo } = await response.json();
+      const { conversationUrl: url, conversationId } = await response.json();
       
-      // Connect to video stream
-      if (videoRef.current && sessionInfo.sdp) {
-        // Setup WebRTC connection here
-        // This will be handled by HeyGen SDK
-        setIsConnected(true);
-        
-        toast({
-          title: "تم الاتصال بنجاح",
-          description: "المقابلة جاهزة للبدء",
-        });
+      setConversationUrl(url);
+      setIsConnected(true);
+      
+      toast({
+        title: "تم الاتصال بنجاح",
+        description: "المقابلة التفاعلية جاهزة للبدء",
+      });
 
-        // Start the interview
-        startInterview();
-      }
+      console.log("Tavus conversation created:", conversationId);
+      
     } catch (error: any) {
-      console.error("Failed to initialize avatar:", error);
+      console.error("Failed to initialize Tavus conversation:", error);
       toast({
         title: "خطأ في الاتصال",
-        description: "فشل الاتصال بنظام المقابلة. يرجى المحاولة لاحقاً.",
+        description: error.message || "فشل الاتصال بنظام المقابلة. يرجى المحاولة لاحقاً.",
         variant: "destructive",
       });
     } finally {
@@ -84,44 +87,89 @@ export default function InteractiveInterview() {
     }
   };
 
-  const startInterview = async () => {
-    try {
-      // Request first question from backend (OpenAI generates it)
-      const response = await fetch("/api/heygen/next-question", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userId: user?.id,
-          conversationHistory: conversationData,
-          questionNumber: currentQuestion
-        })
-      });
+  const handleJoinCall = () => {
+    setIsCallActive(true);
+    
+    // Listen for messages from Daily iframe
+    window.addEventListener('message', handleDailyMessage);
+  };
 
-      const { question } = await response.json();
-      
-      // Make avatar speak the question
-      await speakQuestion(question);
-      
-    } catch (error) {
-      console.error("Failed to start interview:", error);
+  const handleLeaveCall = async () => {
+    setIsCallActive(false);
+    
+    // Save interview data
+    await saveInterview();
+    
+    // Cleanup
+    window.removeEventListener('message', handleDailyMessage);
+    if (dailyFrameRef.current) {
+      dailyFrameRef.current.destroy();
     }
   };
 
-  const speakQuestion = async (question: string) => {
-    // Send text to HeyGen avatar to speak
-    await fetch("/api/heygen/speak", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        sessionId: streamingAvatarRef.current?.sessionId,
-        text: question
-      })
-    });
+  const handleDailyMessage = (event: MessageEvent) => {
+    // Handle messages from Daily.co iframe
+    if (event.data && event.data.type === 'transcript') {
+      const { text, speaker } = event.data;
+      
+      // Store conversation data
+      if (speaker === 'user') {
+        // User spoke
+        setConversationData(prev => [
+          ...prev,
+          {
+            type: 'answer',
+            text,
+            timestamp: new Date().toISOString()
+          }
+        ]);
+      } else {
+        // Avatar spoke (question)
+        setConversationData(prev => [
+          ...prev,
+          {
+            type: 'question',
+            text,
+            timestamp: new Date().toISOString()
+          }
+        ]);
+        setCurrentQuestion(prev => prev + 1);
+      }
+    }
   };
 
-  const toggleMute = () => {
-    setIsMuted(!isMuted);
-    // Toggle microphone via HeyGen SDK
+  const saveInterview = async () => {
+    try {
+      const response = await fetch("/api/tavus/save-interview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          conversationData
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to save interview");
+      }
+
+      toast({
+        title: "تم حفظ المقابلة",
+        description: "سيتم تحليل إجاباتك وإرسالها للمعالجة",
+      });
+
+      // Redirect to dashboard
+      setTimeout(() => {
+        setLocation("/dashboard");
+      }, 2000);
+
+    } catch (error) {
+      console.error("Failed to save interview:", error);
+      toast({
+        title: "خطأ",
+        description: "فشل حفظ المقابلة",
+        variant: "destructive",
+      });
+    }
   };
 
   const handleSkipToTextInterview = () => {
@@ -172,27 +220,29 @@ export default function InteractiveInterview() {
               </div>
               <div>
                 <h1 className="text-lg font-semibold" data-testid="text-interactive-interview-title">
-                  المقابلة التفاعلية
+                  المقابلة التفاعلية مع الأفاتار الذكي
                 </h1>
                 <p className="text-sm text-muted-foreground">
-                  سؤال {currentQuestion} من {totalQuestions}
+                  محادثة مباشرة مع محاور افتراضي
                 </p>
               </div>
             </div>
             
             {/* Progress */}
-            <div className="flex items-center gap-2">
-              <div className="w-32 h-2 bg-muted rounded-full overflow-hidden">
-                <div 
-                  className="h-full bg-primary transition-all duration-300"
-                  style={{ width: `${(currentQuestion / totalQuestions) * 100}%` }}
-                  data-testid="progress-interview"
-                />
+            {isCallActive && (
+              <div className="flex items-center gap-2">
+                <div className="w-32 h-2 bg-muted rounded-full overflow-hidden">
+                  <div 
+                    className="h-full bg-primary transition-all duration-300"
+                    style={{ width: `${(currentQuestion / totalQuestions) * 100}%` }}
+                    data-testid="progress-interview"
+                  />
+                </div>
+                <span className="text-sm text-muted-foreground">
+                  {currentQuestion}/{totalQuestions}
+                </span>
               </div>
-              <span className="text-sm text-muted-foreground">
-                {Math.round((currentQuestion / totalQuestions) * 100)}%
-              </span>
-            </div>
+            )}
           </div>
         </div>
       </div>
@@ -206,48 +256,54 @@ export default function InteractiveInterview() {
               <Video className="w-6 h-6 text-primary" />
             </div>
             <div className="space-y-3">
-              <h2 className="text-xl font-semibold">كيف تعمل المقابلة التفاعلية؟</h2>
+              <h2 className="text-xl font-semibold">ميزات المقابلة التفاعلية مع Tavus</h2>
               <ul className="space-y-2 text-muted-foreground">
                 <li className="flex items-start gap-2">
                   <span className="text-primary mt-1">•</span>
-                  <span>الأفاتار الذكي سيطرح عليك أسئلة ويستمع لإجاباتك</span>
+                  <span>أفاتار واقعي بجودة فائقة يراك ويسمعك ويتفاعل معك</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <span className="text-primary mt-1">•</span>
-                  <span>الأسئلة تتكيف تلقائياً بناءً على إجاباتك السابقة</span>
+                  <span>أسئلة ذكية تتكيف مع إجاباتك (مدعوم بـ GPT-4)</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <span className="text-primary mt-1">•</span>
-                  <span>يمكنك التحدث بشكل طبيعي واستخدام اللغة العربية</span>
+                  <span>تحليل متعدد الأبعاد: الصوت + الوجه + لغة الجسد</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-primary mt-1">•</span>
+                  <span>دعم كامل للغة العربية مع نطق طبيعي</span>
                 </li>
               </ul>
             </div>
           </div>
         </Card>
 
-        {/* Avatar Video Container */}
+        {/* Tavus Video Container */}
         <Card className="overflow-hidden mb-6">
           <div className="bg-gradient-to-br from-primary/10 to-accent/10 p-6 text-center">
-            <h3 className="text-2xl font-bold mb-2">المحاور الذكي</h3>
-            <p className="text-muted-foreground">استمع للسؤال وأجب بصوتك</p>
+            <h3 className="text-2xl font-bold mb-2">المحاور الذكي Tavus</h3>
+            <p className="text-muted-foreground">
+              {isCallActive ? "استمع للسؤال وأجب بشكل طبيعي" : "انقر على 'بدء المقابلة' للاتصال"}
+            </p>
           </div>
           
-          <div className="relative bg-muted/30 aspect-video" data-testid="heygen-avatar-container">
+          <div className="relative bg-muted/30 aspect-video" data-testid="tavus-avatar-container">
             {isInitializing ? (
               <div className="absolute inset-0 flex items-center justify-center">
                 <div className="text-center space-y-4">
                   <Loader2 className="w-12 h-12 text-primary mx-auto animate-spin" />
-                  <p className="text-sm text-muted-foreground">جاري الاتصال بالمحاور الذكي...</p>
+                  <p className="text-sm text-muted-foreground">جاري تحضير المحاور الذكي...</p>
                 </div>
               </div>
-            ) : !isConnected ? (
+            ) : !isConnected || !conversationUrl ? (
               <div className="absolute inset-0 flex items-center justify-center">
                 <div className="text-center space-y-4 p-8">
                   <AlertCircle className="w-12 h-12 text-destructive mx-auto" />
                   <div className="space-y-2">
                     <p className="font-medium">فشل الاتصال بالمحاور</p>
                     <p className="text-sm text-muted-foreground">
-                      يرجى التأكد من إعداد HeyGen API في الإعدادات
+                      يرجى التأكد من إعداد Tavus API في الإعدادات
                     </p>
                     <div className="pt-4">
                       <Button 
@@ -262,59 +318,85 @@ export default function InteractiveInterview() {
                 </div>
               </div>
             ) : (
-              <video
-                ref={videoRef}
-                autoPlay
-                playsInline
-                className="w-full h-full object-cover"
-                data-testid="video-avatar"
-              />
+              <>
+                {isCallActive ? (
+                  <iframe
+                    ref={iframeRef}
+                    src={conversationUrl}
+                    allow="camera; microphone; autoplay; display-capture; clipboard-write"
+                    className="w-full h-full"
+                    style={{ border: 'none', minHeight: '600px' }}
+                    data-testid="tavus-iframe"
+                  />
+                ) : (
+                  <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-primary/5 to-accent/5">
+                    <div className="text-center space-y-6 p-8">
+                      <div className="w-24 h-24 rounded-full bg-primary/10 flex items-center justify-center mx-auto">
+                        <Video className="w-12 h-12 text-primary" />
+                      </div>
+                      <div className="space-y-2">
+                        <h3 className="text-2xl font-bold">جاهز للبدء</h3>
+                        <p className="text-muted-foreground max-w-md">
+                          المحاور الذكي جاهز لإجراء المقابلة معك. اضغط على الزر أدناه للبدء.
+                        </p>
+                      </div>
+                      <Button 
+                        size="lg"
+                        onClick={handleJoinCall}
+                        className="gap-2"
+                        data-testid="button-start-call"
+                      >
+                        <Phone className="w-5 h-5" />
+                        بدء المقابلة
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </div>
 
           {/* Controls */}
-          {isConnected && (
+          {isConnected && isCallActive && (
             <div className="p-4 bg-card border-t flex items-center justify-center gap-4">
               <Button
-                variant={isMuted ? "destructive" : "outline"}
+                variant="destructive"
                 size="lg"
-                onClick={toggleMute}
-                data-testid="button-toggle-mute"
+                onClick={handleLeaveCall}
+                data-testid="button-end-call"
+                className="gap-2"
               >
-                {isMuted ? (
-                  <>
-                    <MicOff className="ml-2 h-5 w-5" />
-                    الميكروفون مغلق
-                  </>
-                ) : (
-                  <>
-                    <Mic className="ml-2 h-5 w-5" />
-                    الميكروفون مفتوح
-                  </>
-                )}
+                <PhoneOff className="w-5 h-5" />
+                إنهاء المقابلة
               </Button>
+              <p className="text-sm text-muted-foreground">
+                سيتم حفظ المقابلة تلقائياً عند الانتهاء
+              </p>
             </div>
           )}
         </Card>
 
         {/* Alternative Option */}
-        <div className="text-center">
-          <p className="text-sm text-muted-foreground mb-3">
-            تواجه مشكلة في المقابلة التفاعلية؟
-          </p>
-          <Button 
-            variant="outline" 
-            onClick={handleSkipToTextInterview}
-            data-testid="button-skip-to-text"
-          >
-            تفضل المقابلة النصية بدلاً من ذلك
-          </Button>
-        </div>
+        {!isCallActive && (
+          <div className="text-center">
+            <p className="text-sm text-muted-foreground mb-3">
+              تفضل المقابلة النصية؟
+            </p>
+            <Button 
+              variant="outline" 
+              onClick={handleSkipToTextInterview}
+              data-testid="button-skip-to-text"
+            >
+              انتقل إلى المقابلة النصية
+            </Button>
+          </div>
+        )}
 
         {/* Privacy Notice */}
         <Card className="mt-6 p-4 bg-muted/50">
           <p className="text-xs text-muted-foreground text-center">
             جميع المقابلات محمية ومشفرة. نحن نحترم خصوصيتك ولن يتم مشاركة التسجيلات مع أي طرف ثالث.
+            تستخدم هذه المقابلة تقنية Tavus للأفاتار التفاعلي.
           </p>
         </Card>
       </div>

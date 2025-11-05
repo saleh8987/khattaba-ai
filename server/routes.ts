@@ -214,83 +214,26 @@ routes.post("/api/videoask-webhook", async (req, res) => {
 });
 
 // ============================================
-// HeyGen Interactive Avatar Endpoints
+// Tavus Conversational Video Interface Endpoints
 // ============================================
 
-// Create HeyGen streaming avatar session
-routes.post("/api/heygen/create-session", isAuthenticated, async (req, res) => {
+// Create Tavus conversation session
+routes.post("/api/tavus/create-conversation", isAuthenticated, async (req, res) => {
   try {
     const sessionUser = req.user as any;
     const userId = sessionUser.claims.sub;
     const { language = "ar" } = req.body;
 
-    const HEYGEN_API_KEY = process.env.HEYGEN_API_KEY;
-    
-    if (!HEYGEN_API_KEY) {
-      return res.status(500).json({
-        success: false,
-        message: "HeyGen API key not configured"
-      });
-    }
-
-    // Call HeyGen API to create streaming session
-    const heygenResponse = await fetch("https://api.heygen.com/v1/streaming.new", {
-      method: "POST",
-      headers: {
-        "x-api-key": HEYGEN_API_KEY,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        quality: "high",
-        avatar_name: process.env.HEYGEN_AVATAR_ID || "default",
-        voice: {
-          voice_id: process.env.HEYGEN_VOICE_ID || "ar-SA-HamedNeural",
-          rate: 1.0
-        },
-        language: language,
-        disable_idle_timeout: false
-      })
-    });
-
-    if (!heygenResponse.ok) {
-      const error = await heygenResponse.json();
-      console.error("[HeyGen] Session creation failed:", error);
-      return res.status(heygenResponse.status).json({
-        success: false,
-        message: "Failed to create HeyGen session",
-        error
-      });
-    }
-
-    const sessionInfo = await heygenResponse.json();
-    
-    // Store session info in memory or database if needed
-    console.log(`[HeyGen] Created session for user: ${userId}`);
-    
-    res.json({
-      success: true,
-      sessionInfo,
-      userId
-    });
-  } catch (error: any) {
-    console.error("[HeyGen] Error creating session:", error);
-    res.status(500).json({
-      success: false,
-      message: "Internal server error",
-      error: error.message
-    });
-  }
-});
-
-// Generate next interview question using OpenAI
-routes.post("/api/heygen/next-question", isAuthenticated, async (req, res) => {
-  try {
-    const sessionUser = req.user as any;
-    const userId = sessionUser.claims.sub;
-    const { conversationHistory = [], questionNumber = 1 } = req.body;
-
+    const TAVUS_API_KEY = process.env.TAVUS_API_KEY;
     const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
     
+    if (!TAVUS_API_KEY) {
+      return res.status(500).json({
+        success: false,
+        message: "Tavus API key not configured"
+      });
+    }
+
     if (!OPENAI_API_KEY) {
       return res.status(500).json({
         success: false,
@@ -301,77 +244,74 @@ routes.post("/api/heygen/next-question", isAuthenticated, async (req, res) => {
     // Get user profile for context
     const profile = await storage.getProfile(userId);
     
-    // Build context for OpenAI
-    const systemPrompt = `أنت محاور ذكي لتطبيق زواج إسلامي يسمى "الخطّابة الذكية". مهمتك طرح أسئلة عميقة ومدروسة لفهم شخصية المتقدم وقيمه ورؤيته للزواج.
+    // Build persona instructions for Tavus avatar
+    const personaInstructions = `أنت محاور ذكي لتطبيق زواج إسلامي يسمى "الخطّابة الذكية". مهمتك طرح أسئلة عميقة ومدروسة لفهم شخصية المتقدم وقيمه ورؤيته للزواج.
 
 قواعد المقابلة:
-- اطرح سؤالاً واحداً فقط في كل مرة
+- ابدأ بترحيب ودي وسؤال المتقدم عن اسمه
+- اطرح 15 سؤالاً تدريجياً
 - اجعل الأسئلة شخصية وعميقة
 - ابنِ على إجابات المتقدم السابقة
 - ركز على: القيم، الأهداف، الأسرة، الدين، الحياة الزوجية، التعامل مع الخلافات
 - استخدم لغة عربية فصحى واضحة
-- كن محترماً ومهنياً
+- كن محترماً ومهنياً ودافئاً
+- استمع جيداً وتفاعل مع الإجابات
 
 معلومات عن المتقدم:
 ${profile ? `
-- الاسم: ${profile.fullName || 'غير محدد'}
-- الجنس: ${profile.gender || 'غير محدد'}
-- العمر: ${profile.age || 'غير محدد'}
-` : 'لا توجد معلومات متاحة'}
+- الاسم: ${profile.fullName || 'لم يحدد بعد'}
+- الجنس: ${profile.gender || 'لم يحدد'}
+- العمر: ${profile.age || 'لم يحدد'}
+` : 'سيتم التعرف عليها خلال المقابلة'}
 
-رقم السؤال الحالي: ${questionNumber} من 15`;
+تذكر: هدفك فهم شخصية المتقدم بعمق لمساعدته في إيجاد شريك حياة مناسب.`;
 
-    const messages = [
-      { role: "system", content: systemPrompt },
-      ...conversationHistory.map((item: any) => ([
-        { role: "assistant", content: item.question },
-        { role: "user", content: item.answer }
-      ])).flat(),
-      { 
-        role: "user", 
-        content: questionNumber === 1 
-          ? "ابدأ المقابلة بسؤال ترحيبي وسؤال أول عن القيم الأساسية" 
-          : "اطرح السؤال التالي بناءً على الإجابات السابقة"
-      }
-    ];
-
-    // Call OpenAI API
-    const openaiResponse = await fetch("https://api.openai.com/v1/chat/completions", {
+    // Call Tavus API to create conversation
+    const tavusResponse = await fetch("https://tavusapi.com/v2/conversations", {
       method: "POST",
       headers: {
-        "Authorization": `Bearer ${OPENAI_API_KEY}`,
+        "x-api-key": TAVUS_API_KEY,
         "Content-Type": "application/json"
       },
       body: JSON.stringify({
-        model: "gpt-4o-mini",
-        messages,
-        temperature: 0.7,
-        max_tokens: 300
+        replica_id: process.env.TAVUS_REPLICA_ID || undefined, // Optional: custom replica
+        persona_id: process.env.TAVUS_PERSONA_ID || undefined,  // Optional: pre-configured persona
+        conversation_name: `Interview_${userId}_${Date.now()}`,
+        conversational_context: personaInstructions,
+        custom_greeting: "مرحباً! أنا سعيد بإجراء هذه المقابلة معك. دعنا نتعرف على بعضنا أكثر.",
+        properties: {
+          max_call_duration: 1800, // 30 minutes
+          participant_left_timeout: 60,
+          enable_recording: false, // Privacy: don't record
+          enable_transcription: true, // Enable for analysis
+          language: "ar"
+        },
+        callback_url: `${process.env.REPLIT_URL || 'http://localhost:5000'}/api/tavus/callback`
       })
     });
 
-    if (!openaiResponse.ok) {
-      const error = await openaiResponse.json();
-      console.error("[OpenAI] Question generation failed:", error);
-      return res.status(openaiResponse.status).json({
+    if (!tavusResponse.ok) {
+      const error = await tavusResponse.json();
+      console.error("[Tavus] Conversation creation failed:", error);
+      return res.status(tavusResponse.status).json({
         success: false,
-        message: "Failed to generate question",
+        message: "Failed to create Tavus conversation",
         error
       });
     }
 
-    const openaiData = await openaiResponse.json();
-    const question = openaiData.choices[0]?.message?.content || "ما هي أهم القيم في حياتك؟";
-
-    console.log(`[HeyGen] Generated question ${questionNumber} for user: ${userId}`);
-
+    const conversationData = await tavusResponse.json();
+    
+    console.log(`[Tavus] Created conversation for user: ${userId}`);
+    
     res.json({
       success: true,
-      question,
-      questionNumber
+      conversationUrl: conversationData.conversation_url,
+      conversationId: conversationData.conversation_id,
+      userId
     });
   } catch (error: any) {
-    console.error("[HeyGen] Error generating question:", error);
+    console.error("[Tavus] Error creating conversation:", error);
     res.status(500).json({
       success: false,
       message: "Internal server error",
@@ -380,62 +320,29 @@ ${profile ? `
   }
 });
 
-// Make HeyGen avatar speak text
-routes.post("/api/heygen/speak", isAuthenticated, async (req, res) => {
+// Tavus callback endpoint (receives transcription and conversation end events)
+routes.post("/api/tavus/callback", async (req, res) => {
   try {
-    const { sessionId, text } = req.body;
-
-    const HEYGEN_API_KEY = process.env.HEYGEN_API_KEY;
+    const { event_type, conversation_id, transcript, participant_id } = req.body;
     
-    if (!HEYGEN_API_KEY) {
-      return res.status(500).json({
-        success: false,
-        message: "HeyGen API key not configured"
-      });
-    }
-
-    // Call HeyGen API to make avatar speak
-    const heygenResponse = await fetch("https://api.heygen.com/v1/streaming.task", {
-      method: "POST",
-      headers: {
-        "x-api-key": HEYGEN_API_KEY,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        session_id: sessionId,
-        text,
-        task_type: "talk"
-      })
-    });
-
-    if (!heygenResponse.ok) {
-      const error = await heygenResponse.json();
-      console.error("[HeyGen] Speak command failed:", error);
-      return res.status(heygenResponse.status).json({
-        success: false,
-        message: "Failed to make avatar speak",
-        error
-      });
-    }
-
-    const result = await heygenResponse.json();
+    console.log(`[Tavus] Received callback:`, event_type);
     
-    res.json({
-      success: true,
-      result
-    });
+    // Handle different event types
+    if (event_type === 'conversation.ended') {
+      // Conversation ended - we'll get final transcript
+      console.log(`[Tavus] Conversation ended: ${conversation_id}`);
+    }
+    
+    // Acknowledge receipt
+    res.status(200).json({ received: true });
   } catch (error: any) {
-    console.error("[HeyGen] Error in speak command:", error);
-    res.status(500).json({
-      success: false,
-      message: "Internal server error",
-      error: error.message
-    });
+    console.error("[Tavus] Callback error:", error);
+    res.status(500).json({ error: error.message });
   }
 });
 
-// Save HeyGen interview results and send to n8n
-routes.post("/api/heygen/save-interview", isAuthenticated, async (req, res) => {
+// Save Tavus interview results and send to n8n
+routes.post("/api/tavus/save-interview", isAuthenticated, async (req, res) => {
   try {
     const sessionUser = req.user as any;
     const userId = sessionUser.claims.sub;
@@ -450,8 +357,8 @@ routes.post("/api/heygen/save-interview", isAuthenticated, async (req, res) => {
 
     // Format responses for storage
     const responses = conversationData.map((item: any, index: number) => ({
-      question: item.question || `سؤال ${index + 1}`,
-      answer: item.answer || "",
+      question: item.type === 'question' ? item.text : '',
+      answer: item.type === 'answer' ? item.text : '',
       questionNumber: index + 1,
       timestamp: item.timestamp || new Date().toISOString()
     }));
@@ -463,23 +370,23 @@ routes.post("/api/heygen/save-interview", isAuthenticated, async (req, res) => {
       await storage.updateInterview(userId, {
         responses,
         aiAnalysis: {
-          source: "heygen_interactive",
+          source: "tavus_interactive",
           completedAt: new Date().toISOString(),
           totalQuestions: responses.length
         }
       });
-      console.log(`[HeyGen] Updated interview for user: ${userId}`);
+      console.log(`[Tavus] Updated interview for user: ${userId}`);
     } else {
       await storage.createInterview({
         userId,
         responses,
         aiAnalysis: {
-          source: "heygen_interactive",
+          source: "tavus_interactive",
           completedAt: new Date().toISOString(),
           totalQuestions: responses.length
         }
       });
-      console.log(`[HeyGen] Created interview for user: ${userId}`);
+      console.log(`[Tavus] Created interview for user: ${userId}`);
     }
 
     // Update user status
@@ -490,13 +397,13 @@ routes.post("/api/heygen/save-interview", isAuthenticated, async (req, res) => {
     // Send to n8n for enhanced analysis
     try {
       await notifyInterviewCompleted(userId, {
-        source: "heygen_interactive",
+        source: "tavus_interactive",
         responses: conversationData,
         completedAt: new Date().toISOString()
       });
-      console.log(`[HeyGen] Sent interview data to n8n for user: ${userId}`);
+      console.log(`[Tavus] Sent interview data to n8n for user: ${userId}`);
     } catch (n8nError) {
-      console.error("[HeyGen] Failed to notify n8n:", n8nError);
+      console.error("[Tavus] Failed to notify n8n:", n8nError);
       // Continue even if n8n fails
     }
 
@@ -507,7 +414,7 @@ routes.post("/api/heygen/save-interview", isAuthenticated, async (req, res) => {
       interviewCompleted: true
     });
   } catch (error: any) {
-    console.error("[HeyGen] Error saving interview:", error);
+    console.error("[Tavus] Error saving interview:", error);
     res.status(500).json({
       success: false,
       message: "Failed to save interview",
