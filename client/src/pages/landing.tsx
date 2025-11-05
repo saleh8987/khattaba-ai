@@ -1,9 +1,29 @@
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
+import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Heart, Shield, Sparkles, Users, MessageCircle, Lock } from "lucide-react";
+import { useAuth } from "@/hooks/use-auth";
 
 export default function Landing() {
+  const { isAuthenticated, isLoading, login } = useAuth();
+  const [, setLocation] = useLocation();
+  
+  // Redirect authenticated users to dashboard
+  useEffect(() => {
+    if (isAuthenticated && !isLoading) {
+      setLocation("/dashboard");
+    }
+  }, [isAuthenticated, isLoading, setLocation]);
+  
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="animate-pulse text-muted-foreground">جاري التحميل...</div>
+      </div>
+    );
+  }
+  
   return (
     <div className="min-h-screen bg-background">
       {/* Hero Section */}
@@ -40,17 +60,15 @@ export default function Landing() {
             
             {/* CTA Buttons */}
             <div className="flex flex-col sm:flex-row gap-4 justify-center items-center pt-4">
-              <Link href="/interview">
-                <Button size="lg" className="w-full sm:w-auto text-lg px-8 min-h-12" data-testid="button-start">
-                  <Sparkles className="w-5 h-5 ml-2" />
-                  ابدأ رحلتك الآن
-                </Button>
-              </Link>
-              <Link href="/login">
-                <Button variant="outline" size="lg" className="w-full sm:w-auto text-lg px-8 min-h-12" data-testid="button-login">
-                  تسجيل الدخول
-                </Button>
-              </Link>
+              <Button 
+                size="lg" 
+                className="w-full sm:w-auto text-lg px-8 min-h-12" 
+                data-testid="button-start"
+                onClick={login}
+              >
+                <Sparkles className="w-5 h-5 ml-2" />
+                ابدأ رحلتك الآن
+              </Button>
             </div>
             
             {/* Trust Indicators */}

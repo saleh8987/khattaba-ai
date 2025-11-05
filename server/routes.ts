@@ -1,212 +1,82 @@
-import type { Express } from "express";
-import { createServer, type Server } from "http";
+import { Router } from "express";
+import { isAuthenticated } from "./replitAuth";
 import { storage } from "./storage";
 
-export function registerRoutes(app: Express): Server {
-  const server = createServer(app);
-  // User routes
-  app.get("/api/user/:id", async (req, res) => {
-    try {
-      const user = await storage.getUser(parseInt(req.params.id));
-      if (!user) {
-        return res.status(404).json({ error: "User not found" });
-      }
-      res.json(user);
-    } catch (error) {
-      res.status(500).json({ error: "Failed to fetch user" });
-    }
-  });
+export const routes = Router();
 
-  app.post("/api/users", async (req, res) => {
-    try {
-      const user = await storage.createUser(req.body);
-      res.status(201).json(user);
-    } catch (error) {
-      res.status(500).json({ error: "Failed to create user" });
+// Auth endpoint - get current user
+routes.get("/api/user", isAuthenticated, async (req, res) => {
+  try {
+    const sessionUser = req.user as any;
+    const userId = sessionUser.claims.sub;
+    
+    // Fetch the persisted user from storage to include profile status
+    const user = await storage.getUser(userId);
+    
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
     }
-  });
+    
+    res.json(user);
+  } catch (error) {
+    console.error("Error fetching user:", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
+});
 
-  // Profile routes
-  app.get("/api/profile/:userId", async (req, res) => {
-    try {
-      const profile = await storage.getProfile(parseInt(req.params.userId));
-      if (!profile) {
-        return res.status(404).json({ error: "Profile not found" });
-      }
-      res.json(profile);
-    } catch (error) {
-      res.status(500).json({ error: "Failed to fetch profile" });
-    }
-  });
+// Placeholder endpoints - will be implemented with database in task 2
+routes.get("/api/profiles/:userId", async (req, res) => {
+  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+});
 
-  app.post("/api/profiles", async (req, res) => {
-    try {
-      const profile = await storage.createProfile(req.body);
-      res.status(201).json(profile);
-    } catch (error) {
-      res.status(500).json({ error: "Failed to create profile" });
-    }
-  });
+routes.post("/api/profiles", async (req, res) => {
+  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+});
 
-  app.patch("/api/profile/:userId", async (req, res) => {
-    try {
-      const profile = await storage.updateProfile(parseInt(req.params.userId), req.body);
-      if (!profile) {
-        return res.status(404).json({ error: "Profile not found" });
-      }
-      res.json(profile);
-    } catch (error) {
-      res.status(500).json({ error: "Failed to update profile" });
-    }
-  });
+routes.get("/api/matches", async (req, res) => {
+  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+});
 
-  // Match routes
-  app.get("/api/matches/:userId", async (req, res) => {
-    try {
-      const { status } = req.query;
-      const matches = await storage.getMatches(
-        parseInt(req.params.userId),
-        status as string | undefined
-      );
-      res.json(matches);
-    } catch (error) {
-      res.status(500).json({ error: "Failed to fetch matches" });
-    }
-  });
+routes.get("/api/matches/:id", async (req, res) => {
+  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+});
 
-  app.get("/api/match/:id", async (req, res) => {
-    try {
-      const match = await storage.getMatch(parseInt(req.params.id));
-      if (!match) {
-        return res.status(404).json({ error: "Match not found" });
-      }
-      res.json(match);
-    } catch (error) {
-      res.status(500).json({ error: "Failed to fetch match" });
-    }
-  });
+routes.get("/api/interviews/:userId", async (req, res) => {
+  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+});
 
-  app.post("/api/matches", async (req, res) => {
-    try {
-      const match = await storage.createMatch(req.body);
-      res.status(201).json(match);
-    } catch (error) {
-      res.status(500).json({ error: "Failed to create match" });
-    }
-  });
+routes.post("/api/interviews", async (req, res) => {
+  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+});
 
-  app.patch("/api/match/:id", async (req, res) => {
-    try {
-      const match = await storage.updateMatch(parseInt(req.params.id), req.body);
-      if (!match) {
-        return res.status(404).json({ error: "Match not found" });
-      }
-      res.json(match);
-    } catch (error) {
-      res.status(500).json({ error: "Failed to update match" });
-    }
-  });
+routes.get("/api/conversations", async (req, res) => {
+  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+});
 
-  // Interview routes
-  app.get("/api/interview/:userId", async (req, res) => {
-    try {
-      const interview = await storage.getInterview(parseInt(req.params.userId));
-      if (!interview) {
-        return res.status(404).json({ error: "Interview not found" });
-      }
-      res.json(interview);
-    } catch (error) {
-      res.status(500).json({ error: "Failed to fetch interview" });
-    }
-  });
+routes.post("/api/conversations", async (req, res) => {
+  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+});
 
-  app.post("/api/interviews", async (req, res) => {
-    try {
-      const interview = await storage.createInterview(req.body);
-      res.status(201).json(interview);
-    } catch (error) {
-      res.status(500).json({ error: "Failed to create interview" });
-    }
-  });
+routes.get("/api/messages/:conversationId", async (req, res) => {
+  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+});
 
-  // Payment routes
-  app.get("/api/payments/:userId", async (req, res) => {
-    try {
-      const payments = await storage.getPayments(parseInt(req.params.userId));
-      res.json(payments);
-    } catch (error) {
-      res.status(500).json({ error: "Failed to fetch payments" });
-    }
-  });
+routes.post("/api/messages", async (req, res) => {
+  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+});
 
-  app.post("/api/payments", async (req, res) => {
-    try {
-      const payment = await storage.createPayment(req.body);
-      res.status(201).json(payment);
-    } catch (error) {
-      res.status(500).json({ error: "Failed to create payment" });
-    }
-  });
+routes.get("/api/payments", async (req, res) => {
+  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+});
 
-  // Conversation routes
-  app.get("/api/conversations/:userId", async (req, res) => {
-    try {
-      const conversations = await storage.getConversations(parseInt(req.params.userId));
-      res.json(conversations);
-    } catch (error) {
-      res.status(500).json({ error: "Failed to fetch conversations" });
-    }
-  });
+routes.post("/api/payments", async (req, res) => {
+  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+});
 
-  app.post("/api/conversations", async (req, res) => {
-    try {
-      const conversation = await storage.createConversation(req.body);
-      res.status(201).json(conversation);
-    } catch (error) {
-      res.status(500).json({ error: "Failed to create conversation" });
-    }
-  });
+routes.get("/api/preferences/:userId", async (req, res) => {
+  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+});
 
-  // Message routes
-  app.get("/api/messages/:conversationId", async (req, res) => {
-    try {
-      const messages = await storage.getMessages(parseInt(req.params.conversationId));
-      res.json(messages);
-    } catch (error) {
-      res.status(500).json({ error: "Failed to fetch messages" });
-    }
-  });
-
-  app.post("/api/messages", async (req, res) => {
-    try {
-      const message = await storage.createMessage(req.body);
-      res.status(201).json(message);
-    } catch (error) {
-      res.status(500).json({ error: "Failed to create message" });
-    }
-  });
-
-  // Preferences routes
-  app.get("/api/preferences/:userId", async (req, res) => {
-    try {
-      const preferences = await storage.getPreferences(parseInt(req.params.userId));
-      if (!preferences) {
-        return res.status(404).json({ error: "Preferences not found" });
-      }
-      res.json(preferences);
-    } catch (error) {
-      res.status(500).json({ error: "Failed to fetch preferences" });
-    }
-  });
-
-  app.post("/api/preferences", async (req, res) => {
-    try {
-      const preferences = await storage.createPreferences(req.body);
-      res.status(201).json(preferences);
-    } catch (error) {
-      res.status(500).json({ error: "Failed to create preferences" });
-    }
-  });
-
-  return server;
-}
+routes.post("/api/preferences", async (req, res) => {
+  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+});

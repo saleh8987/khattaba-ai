@@ -1,23 +1,39 @@
-import { pgTable, text, serial, integer, boolean, timestamp, jsonb, decimal } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, boolean, timestamp, jsonb, decimal, varchar, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
+import { sql } from "drizzle-orm";
 
-// Users table - authentication and basic info
+// Session storage table - Required for Replit Auth
+export const sessions = pgTable(
+  "sessions",
+  {
+    sid: varchar("sid").primaryKey(),
+    sess: jsonb("sess").notNull(),
+    expire: timestamp("expire").notNull(),
+  },
+  (table) => [index("IDX_session_expire").on(table.expire)],
+);
+
+// Users table - authentication and basic info (Replit Auth compatible)
 export const users = pgTable("users", {
-  id: serial("id").primaryKey(),
-  email: text("email").unique().notNull(),
-  name: text("name").notNull(),
-  gender: text("gender").notNull(), // male, female
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  email: varchar("email").unique(),
+  firstName: varchar("first_name"),
+  lastName: varchar("last_name"),
+  profileImageUrl: varchar("profile_image_url"),
+  // Additional fields for matchmaking
+  gender: text("gender"), // male, female
   phone: text("phone"),
   profileCompleted: boolean("profile_completed").default(false),
   interviewCompleted: boolean("interview_completed").default(false),
   createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
 });
 
 // Detailed profiles - extensive user information
 export const profiles = pgTable("profiles", {
   id: serial("id").primaryKey(),
-  userId: integer("user_id").references(() => users.id).notNull().unique(),
+  userId: varchar("user_id").references(() => users.id).notNull().unique(),
   
   // Basic info
   age: integer("age").notNull(),
@@ -66,7 +82,7 @@ export const profiles = pgTable("profiles", {
 // AI Interview responses
 export const interviews = pgTable("interviews", {
   id: serial("id").primaryKey(),
-  userId: integer("user_id").references(() => users.id).notNull().unique(),
+  userId: varchar("user_id").references(() => users.id).notNull().unique(),
   responses: jsonb("responses").notNull(), // Array of {question, answer}
   aiAnalysis: jsonb("ai_analysis"), // AI-generated personality analysis
   completedAt: timestamp("completed_at"),
@@ -75,7 +91,7 @@ export const interviews = pgTable("interviews", {
 // Match preferences
 export const preferences = pgTable("preferences", {
   id: serial("id").primaryKey(),
-  userId: integer("user_id").references(() => users.id).notNull().unique(),
+  userId: varchar("user_id").references(() => users.id).notNull().unique(),
   
   ageMin: integer("age_min").notNull(),
   ageMax: integer("age_max").notNull(),
@@ -98,8 +114,8 @@ export const preferences = pgTable("preferences", {
 // Matches - AI-generated potential matches
 export const matches = pgTable("matches", {
   id: serial("id").primaryKey(),
-  userId: integer("user_id").references(() => users.id).notNull(),
-  matchedUserId: integer("matched_user_id").references(() => users.id).notNull(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  matchedUserId: varchar("matched_user_id").references(() => users.id).notNull(),
   
   compatibilityScore: integer("compatibility_score").notNull(), // 0-100
   aiReasoning: text("ai_reasoning").notNull(), // Why they match
@@ -110,11 +126,11 @@ export const matches = pgTable("matches", {
   matchedUserAction: text("matched_user_action"), // accept, reject, null
   
   contactUnlocked: boolean("contact_unlocked").default(false),
-  unlockedBy: integer("unlocked_by").references(() => users.id),
+  unlockedBy: varchar("unlocked_by").references(() => users.id),
   unlockedAt: timestamp("unlocked_at"),
   
   frozenAt: timestamp("frozen_at"),
-  frozenBy: integer("frozen_by").references(() => users.id),
+  frozenBy: varchar("frozen_by").references(() => users.id),
   
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
@@ -123,7 +139,7 @@ export const matches = pgTable("matches", {
 // Payments - Stripe payment records
 export const payments = pgTable("payments", {
   id: serial("id").primaryKey(),
-  userId: integer("user_id").references(() => users.id).notNull(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
   matchId: integer("match_id").references(() => matches.id).notNull(),
   
   amount: decimal("amount", { precision: 10, scale: 2 }).notNull(), // 49.00 SAR
@@ -141,7 +157,7 @@ export const payments = pgTable("payments", {
 // Conversations - AI matchmaker chat threads
 export const conversations = pgTable("conversations", {
   id: serial("id").primaryKey(),
-  userId: integer("user_id").references(() => users.id).notNull(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
   matchId: integer("match_id").references(() => matches.id),
   
   type: text("type").notNull(), // interview, post_match, general
@@ -163,7 +179,8 @@ export const messages = pgTable("messages", {
 });
 
 // Insert schemas
-export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true });
+export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true, updatedAt: true });
+export const upsertUserSchema = createInsertSchema(users).omit({ createdAt: true, updatedAt: true });
 export const insertProfileSchema = createInsertSchema(profiles).omit({ id: true, updatedAt: true });
 export const insertInterviewSchema = createInsertSchema(interviews).omit({ id: true, completedAt: true });
 export const insertPreferencesSchema = createInsertSchema(preferences).omit({ id: true, updatedAt: true });
@@ -175,6 +192,7 @@ export const insertMessageSchema = createInsertSchema(messages).omit({ id: true,
 // Types
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
+export type UpsertUser = z.infer<typeof upsertUserSchema>;
 
 export type Profile = typeof profiles.$inferSelect;
 export type InsertProfile = z.infer<typeof insertProfileSchema>;
