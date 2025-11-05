@@ -26,8 +26,72 @@ routes.get("/api/user", isAuthenticated, async (req, res) => {
 });
 
 // ============================================
-// N8N Webhook Test Endpoint
+// N8N Webhook Endpoints
 // ============================================
+
+// Endpoint for n8n to send enhanced analysis results back
+// No authentication required - n8n calls this after processing
+routes.post("/api/save-profile", async (req, res) => {
+  try {
+    const { userId, interviewId, enhancedAnalysis, personalityTraits, values, dealBreakers, ...otherData } = req.body;
+    
+    // Validation
+    if (!userId) {
+      return res.status(400).json({ 
+        success: false, 
+        message: "userId is required" 
+      });
+    }
+    
+    // Optional: Add secret token validation for security
+    // const authToken = req.headers['x-n8n-token'];
+    // if (authToken !== process.env.N8N_WEBHOOK_SECRET) {
+    //   return res.status(401).json({ success: false, message: "Unauthorized" });
+    // }
+    
+    console.log(`[N8N] Received enhanced analysis for user: ${userId}`);
+    
+    // Update interview record with enhanced analysis
+    const existingInterview = await storage.getInterview(userId);
+    
+    if (existingInterview) {
+      // Update interview with enhanced analysis from n8n
+      const updatedInterview = await storage.updateInterview(userId, {
+        aiAnalysis: enhancedAnalysis || existingInterview.aiAnalysis,
+      });
+      
+      console.log(`[N8N] Updated interview for user: ${userId}`);
+    }
+    
+    // Update profile with personality traits, values, deal-breakers
+    const existingProfile = await storage.getProfile(userId);
+    
+    if (existingProfile && (personalityTraits || values || dealBreakers)) {
+      await storage.updateProfile(userId, {
+        personalityTraits: personalityTraits || existingProfile.personalityTraits,
+        values: values || existingProfile.values,
+        dealBreakers: dealBreakers || existingProfile.dealBreakers,
+      });
+      
+      console.log(`[N8N] Updated profile personality data for user: ${userId}`);
+    }
+    
+    res.status(200).json({ 
+      success: true, 
+      message: "Profile and interview data saved successfully",
+      userId 
+    });
+  } catch (error: any) {
+    console.error("[N8N] Error saving profile data:", error);
+    res.status(500).json({ 
+      success: false, 
+      message: "Failed to save profile data",
+      error: error.message 
+    });
+  }
+});
+
+// N8N Webhook Test Endpoint
 routes.post("/api/webhooks/test-n8n", isAuthenticated, async (req, res) => {
   try {
     const sessionUser = req.user as any;
