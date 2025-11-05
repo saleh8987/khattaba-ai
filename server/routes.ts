@@ -91,6 +91,128 @@ routes.post("/api/save-profile", async (req, res) => {
   }
 });
 
+// Endpoint for n8n to send VideoAsk interview analysis results
+// Requires webhook secret token for authentication
+routes.post("/api/videoask-webhook", async (req, res) => {
+  try {
+    // Validate webhook secret token (REQUIRED)
+    const authToken = req.headers['x-videoask-token'] as string;
+    const expectedToken = process.env.VIDEOASK_WEBHOOK_SECRET;
+    
+    if (!expectedToken) {
+      console.error("[VideoAsk] VIDEOASK_WEBHOOK_SECRET not configured");
+      return res.status(500).json({ 
+        success: false, 
+        message: "Webhook authentication not configured - please set VIDEOASK_WEBHOOK_SECRET" 
+      });
+    }
+    
+    if (!authToken || authToken !== expectedToken) {
+      console.error("[VideoAsk] Invalid or missing webhook token");
+      return res.status(401).json({ 
+        success: false, 
+        message: "Unauthorized - invalid or missing webhook token" 
+      });
+    }
+    
+    const { 
+      userId, 
+      videoUrl,
+      thumbnailUrl,
+      transcription, 
+      answers, 
+      aiAnalysis,
+      personalityTraits,
+      values,
+      dealBreakers,
+      videoMetadata
+    } = req.body;
+    
+    // Validation
+    if (!userId) {
+      return res.status(400).json({ 
+        success: false, 
+        message: "userId is required" 
+      });
+    }
+    
+    // Validate answers is an array if provided
+    if (answers && !Array.isArray(answers)) {
+      return res.status(400).json({ 
+        success: false, 
+        message: "answers must be an array" 
+      });
+    }
+    
+    console.log(`[VideoAsk] Received video interview data for user: ${userId}`);
+    
+    // Prepare interview responses from VideoAsk answers
+    const responses = answers?.map((answer: any) => ({
+      question: answer.question || "سؤال من المقابلة",
+      answer: answer.transcription || answer.answer || "",
+      videoUrl: answer.media?.url,
+      duration: answer.media?.duration
+    })) || [];
+    
+    // Create or update interview record
+    const existingInterview = await storage.getInterview(userId);
+    
+    if (existingInterview) {
+      // Update existing interview
+      await storage.updateInterview(userId, {
+        responses,
+        aiAnalysis: aiAnalysis || existingInterview.aiAnalysis,
+      });
+      console.log(`[VideoAsk] Updated existing interview for user: ${userId}`);
+    } else {
+      // Create new interview
+      await storage.createInterview({
+        userId,
+        responses,
+        aiAnalysis: aiAnalysis || {
+          source: "videoask",
+          videoUrl,
+          thumbnailUrl,
+          fullTranscription: transcription,
+          processedAt: new Date().toISOString()
+        },
+      });
+      console.log(`[VideoAsk] Created new interview for user: ${userId}`);
+    }
+    
+    // Update user interview completion status
+    await storage.updateUser(userId, { 
+      interviewCompleted: true 
+    });
+    
+    // Update profile with personality insights from video analysis
+    const existingProfile = await storage.getProfile(userId);
+    
+    if (existingProfile && (personalityTraits || values || dealBreakers)) {
+      await storage.updateProfile(userId, {
+        personalityTraits: personalityTraits || existingProfile.personalityTraits,
+        values: values || existingProfile.values,
+        dealBreakers: dealBreakers || existingProfile.dealBreakers,
+      });
+      console.log(`[VideoAsk] Updated profile with video analysis for user: ${userId}`);
+    }
+    
+    res.status(200).json({ 
+      success: true, 
+      message: "VideoAsk interview data processed successfully",
+      userId,
+      interviewCompleted: true
+    });
+  } catch (error: any) {
+    console.error("[VideoAsk] Error processing video interview:", error);
+    res.status(500).json({ 
+      success: false, 
+      message: "Failed to process video interview data",
+      error: error.message 
+    });
+  }
+});
+
 // N8N Webhook Test Endpoint
 routes.post("/api/webhooks/test-n8n", isAuthenticated, async (req, res) => {
   try {
