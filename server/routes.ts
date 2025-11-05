@@ -59,71 +59,469 @@ routes.post("/api/webhooks/test-n8n", isAuthenticated, async (req, res) => {
 });
 
 // ============================================
-// Placeholder endpoints - will be implemented with database in task 2
-// Webhooks will be integrated when these are implemented
+// Profile Endpoints
 // ============================================
 
-routes.get("/api/profiles/:userId", async (req, res) => {
-  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+routes.get("/api/profiles/:userId", isAuthenticated, async (req, res) => {
+  try {
+    const sessionUser = req.user as any;
+    const authenticatedUserId = sessionUser.claims.sub;
+    
+    // Ownership check: users can only access their own profile
+    if (req.params.userId !== authenticatedUserId) {
+      return res.status(403).json({ message: "Forbidden" });
+    }
+    
+    const profile = await storage.getProfile(req.params.userId);
+    
+    if (!profile) {
+      return res.status(404).json({ message: "Profile not found" });
+    }
+    
+    res.json(profile);
+  } catch (error) {
+    console.error("Error fetching profile:", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
-routes.post("/api/profiles", async (req, res) => {
-  // TODO: When implemented, call notifyProfileCompleted() after successful profile creation
-  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+routes.post("/api/profiles", isAuthenticated, async (req, res) => {
+  try {
+    const sessionUser = req.user as any;
+    const userId = sessionUser.claims.sub;
+    
+    // Validate request body with client schema (no userId)
+    const { clientProfileSchema } = await import("@shared/schema");
+    const validated = clientProfileSchema.parse(req.body);
+    
+    // Create profile
+    const profile = await storage.createProfile({
+      ...validated,
+      userId, // Server injects userId
+    });
+    
+    // Update user profile completion status
+    await storage.updateUser(userId, { profileCompleted: true });
+    
+    // Send N8N webhook notification
+    await notifyProfileCompleted(userId, profile);
+    
+    res.status(201).json(profile);
+  } catch (error: any) {
+    console.error("Error creating profile:", error);
+    if (error.name === "ZodError") {
+      return res.status(400).json({ message: "Invalid profile data", errors: error.errors });
+    }
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
-routes.get("/api/matches", async (req, res) => {
-  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+routes.patch("/api/profiles/:userId", isAuthenticated, async (req, res) => {
+  try {
+    const sessionUser = req.user as any;
+    const authenticatedUserId = sessionUser.claims.sub;
+    
+    // Ownership check
+    if (req.params.userId !== authenticatedUserId) {
+      return res.status(403).json({ message: "Forbidden" });
+    }
+    
+    // Validate update payload (partial schema)
+    const { clientProfileSchema } = await import("@shared/schema");
+    const validated = clientProfileSchema.partial().parse(req.body);
+    
+    const profile = await storage.updateProfile(req.params.userId, validated);
+    
+    if (!profile) {
+      return res.status(404).json({ message: "Profile not found" });
+    }
+    
+    res.json(profile);
+  } catch (error: any) {
+    console.error("Error updating profile:", error);
+    if (error.name === "ZodError") {
+      return res.status(400).json({ message: "Invalid profile data", errors: error.errors });
+    }
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
-routes.get("/api/matches/:id", async (req, res) => {
-  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+// ============================================
+// Match Endpoints
+// ============================================
+
+routes.get("/api/matches", isAuthenticated, async (req, res) => {
+  try {
+    const sessionUser = req.user as any;
+    const userId = sessionUser.claims.sub;
+    const status = req.query.status as string | undefined;
+    
+    const matches = await storage.getMatches(userId, status);
+    res.json(matches);
+  } catch (error) {
+    console.error("Error fetching matches:", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
-routes.get("/api/interviews/:userId", async (req, res) => {
-  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+routes.get("/api/matches/:id", isAuthenticated, async (req, res) => {
+  try {
+    const sessionUser = req.user as any;
+    const userId = sessionUser.claims.sub;
+    const matchId = parseInt(req.params.id);
+    
+    const match = await storage.getMatch(matchId);
+    
+    if (!match) {
+      return res.status(404).json({ message: "Match not found" });
+    }
+    
+    // Ownership check: user must be either the creator or the matched user
+    if (match.userId !== userId && match.matchedUserId !== userId) {
+      return res.status(403).json({ message: "Forbidden" });
+    }
+    
+    res.json(match);
+  } catch (error) {
+    console.error("Error fetching match:", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
-routes.post("/api/interviews", async (req, res) => {
-  // TODO: When implemented, call notifyInterviewCompleted() after successful interview submission
-  // Example:
-  // const interview = await storage.createInterview(data);
-  // await notifyInterviewCompleted(userId, interview);
-  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+routes.post("/api/matches", isAuthenticated, async (req, res) => {
+  try {
+    const sessionUser = req.user as any;
+    const userId = sessionUser.claims.sub;
+    
+    const { clientMatchSchema } = await import("@shared/schema");
+    const validated = clientMatchSchema.parse(req.body);
+    
+    const match = await storage.createMatch({
+      ...validated,
+      userId,  // Server injects userId
+    });
+    
+    // Send N8N webhook notification
+    await notifyMatchCreated(userId, match);
+    
+    res.status(201).json(match);
+  } catch (error: any) {
+    console.error("Error creating match:", error);
+    if (error.name === "ZodError") {
+      return res.status(400).json({ message: "Invalid match data", errors: error.errors });
+    }
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
-routes.get("/api/conversations", async (req, res) => {
-  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+routes.patch("/api/matches/:id", isAuthenticated, async (req, res) => {
+  try {
+    const sessionUser = req.user as any;
+    const userId = sessionUser.claims.sub;
+    const matchId = parseInt(req.params.id);
+    
+    // Ownership check: verify this match belongs to the user
+    const existingMatch = await storage.getMatch(matchId);
+    if (!existingMatch) {
+      return res.status(404).json({ message: "Match not found" });
+    }
+    
+    if (existingMatch.userId !== userId && existingMatch.matchedUserId !== userId) {
+      return res.status(403).json({ message: "Forbidden" });
+    }
+    
+    // Validate update payload with Zod (allow only specific updatable fields)
+    const { z } = await import("zod");
+    const matchUpdateSchema = z.object({
+      userAction: z.string().nullable().optional(),
+      matchedUserAction: z.string().nullable().optional(),
+      status: z.string().optional(),
+      frozenAt: z.string().datetime().nullable().optional().transform(val => val ? new Date(val) : null),
+      frozenBy: z.string().nullable().optional(),
+    }).strict(); // Reject unknown fields
+    
+    const validated = matchUpdateSchema.parse(req.body);
+    
+    const match = await storage.updateMatch(matchId, validated);
+    
+    res.json(match);
+  } catch (error: any) {
+    console.error("Error updating match:", error);
+    if (error.name === "ZodError") {
+      return res.status(400).json({ message: "Invalid match update data", errors: error.errors });
+    }
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
-routes.post("/api/conversations", async (req, res) => {
-  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+// ============================================
+// Interview Endpoints
+// ============================================
+
+routes.get("/api/interviews/:userId", isAuthenticated, async (req, res) => {
+  try {
+    const sessionUser = req.user as any;
+    const authenticatedUserId = sessionUser.claims.sub;
+    
+    // Ownership check
+    if (req.params.userId !== authenticatedUserId) {
+      return res.status(403).json({ message: "Forbidden" });
+    }
+    
+    const interview = await storage.getInterview(req.params.userId);
+    
+    if (!interview) {
+      return res.status(404).json({ message: "Interview not found" });
+    }
+    
+    res.json(interview);
+  } catch (error) {
+    console.error("Error fetching interview:", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
-routes.get("/api/messages/:conversationId", async (req, res) => {
-  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+routes.post("/api/interviews", isAuthenticated, async (req, res) => {
+  try {
+    const sessionUser = req.user as any;
+    const userId = sessionUser.claims.sub;
+    
+    const { clientInterviewSchema } = await import("@shared/schema");
+    const validated = clientInterviewSchema.parse(req.body);
+    
+    const interview = await storage.createInterview({
+      ...validated,
+      userId,  // Server injects userId
+    });
+    
+    // Update user interview completion status
+    await storage.updateUser(userId, { interviewCompleted: true });
+    
+    // Send N8N webhook notification
+    await notifyInterviewCompleted(userId, interview);
+    
+    res.status(201).json(interview);
+  } catch (error: any) {
+    console.error("Error creating interview:", error);
+    if (error.name === "ZodError") {
+      return res.status(400).json({ message: "Invalid interview data", errors: error.errors });
+    }
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
-routes.post("/api/messages", async (req, res) => {
-  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+// ============================================
+// Conversation & Message Endpoints
+// ============================================
+
+routes.get("/api/conversations", isAuthenticated, async (req, res) => {
+  try {
+    const sessionUser = req.user as any;
+    const userId = sessionUser.claims.sub;
+    
+    const conversations = await storage.getConversations(userId);
+    res.json(conversations);
+  } catch (error) {
+    console.error("Error fetching conversations:", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
-routes.get("/api/payments", async (req, res) => {
-  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+routes.post("/api/conversations", isAuthenticated, async (req, res) => {
+  try {
+    const sessionUser = req.user as any;
+    const userId = sessionUser.claims.sub;
+    
+    const { clientConversationSchema } = await import("@shared/schema");
+    const validated = clientConversationSchema.parse(req.body);
+    
+    const conversation = await storage.createConversation({
+      ...validated,
+      userId,  // Server injects userId
+    });
+    
+    res.status(201).json(conversation);
+  } catch (error: any) {
+    console.error("Error creating conversation:", error);
+    if (error.name === "ZodError") {
+      return res.status(400).json({ message: "Invalid conversation data", errors: error.errors });
+    }
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
-routes.post("/api/payments", async (req, res) => {
-  // TODO: When implemented, call notifyPaymentCompleted() after successful payment
-  // Example:
-  // const payment = await storage.createPayment(data);
-  // await notifyPaymentCompleted(userId, payment);
-  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+routes.get("/api/messages/:conversationId", isAuthenticated, async (req, res) => {
+  try {
+    const sessionUser = req.user as any;
+    const userId = sessionUser.claims.sub;
+    const conversationId = parseInt(req.params.conversationId);
+    
+    // Ownership check: verify user owns this conversation
+    const conversation = await storage.getConversation(conversationId);
+    if (!conversation) {
+      return res.status(404).json({ message: "Conversation not found" });
+    }
+    
+    if (conversation.userId !== userId) {
+      return res.status(403).json({ message: "Forbidden" });
+    }
+    
+    const messages = await storage.getMessages(conversationId);
+    res.json(messages);
+  } catch (error) {
+    console.error("Error fetching messages:", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
-routes.get("/api/preferences/:userId", async (req, res) => {
-  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+routes.post("/api/messages", isAuthenticated, async (req, res) => {
+  try {
+    const sessionUser = req.user as any;
+    const userId = sessionUser.claims.sub;
+    
+    const { insertMessageSchema } = await import("@shared/schema");
+    const validated = insertMessageSchema.parse(req.body);
+    
+    // Ownership check: verify user owns the conversation
+    const conversation = await storage.getConversation(validated.conversationId);
+    if (!conversation) {
+      return res.status(404).json({ message: "Conversation not found" });
+    }
+    
+    if (conversation.userId !== userId) {
+      return res.status(403).json({ message: "Forbidden" });
+    }
+    
+    const message = await storage.createMessage(validated);
+    res.status(201).json(message);
+  } catch (error: any) {
+    console.error("Error creating message:", error);
+    if (error.name === "ZodError") {
+      return res.status(400).json({ message: "Invalid message data", errors: error.errors });
+    }
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
-routes.post("/api/preferences", async (req, res) => {
-  res.status(501).json({ message: "Not implemented yet - database integration pending" });
+// ============================================
+// Payment Endpoints
+// ============================================
+
+routes.get("/api/payments", isAuthenticated, async (req, res) => {
+  try {
+    const sessionUser = req.user as any;
+    const userId = sessionUser.claims.sub;
+    
+    const payments = await storage.getPayments(userId);
+    res.json(payments);
+  } catch (error) {
+    console.error("Error fetching payments:", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+routes.post("/api/payments", isAuthenticated, async (req, res) => {
+  try {
+    const sessionUser = req.user as any;
+    const userId = sessionUser.claims.sub;
+    
+    const { clientPaymentSchema } = await import("@shared/schema");
+    const validated = clientPaymentSchema.parse(req.body);
+    
+    const payment = await storage.createPayment({
+      ...validated,
+      userId,  // Server injects userId
+    });
+    
+    // Send N8N webhook notification
+    await notifyPaymentCompleted(userId, payment);
+    
+    res.status(201).json(payment);
+  } catch (error: any) {
+    console.error("Error creating payment:", error);
+    if (error.name === "ZodError") {
+      return res.status(400).json({ message: "Invalid payment data", errors: error.errors });
+    }
+    res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+// ============================================
+// Preferences Endpoints
+// ============================================
+
+routes.get("/api/preferences/:userId", isAuthenticated, async (req, res) => {
+  try {
+    const sessionUser = req.user as any;
+    const authenticatedUserId = sessionUser.claims.sub;
+    
+    // Ownership check
+    if (req.params.userId !== authenticatedUserId) {
+      return res.status(403).json({ message: "Forbidden" });
+    }
+    
+    const preferences = await storage.getPreferences(req.params.userId);
+    
+    if (!preferences) {
+      return res.status(404).json({ message: "Preferences not found" });
+    }
+    
+    res.json(preferences);
+  } catch (error) {
+    console.error("Error fetching preferences:", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+routes.post("/api/preferences", isAuthenticated, async (req, res) => {
+  try {
+    const sessionUser = req.user as any;
+    const userId = sessionUser.claims.sub;
+    
+    const { clientPreferencesSchema } = await import("@shared/schema");
+    const validated = clientPreferencesSchema.parse(req.body);
+    
+    const preferences = await storage.createPreferences({
+      ...validated,
+      userId,  // Server injects userId
+    });
+    
+    res.status(201).json(preferences);
+  } catch (error: any) {
+    console.error("Error creating preferences:", error);
+    if (error.name === "ZodError") {
+      return res.status(400).json({ message: "Invalid preferences data", errors: error.errors });
+    }
+    res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+routes.patch("/api/preferences/:userId", isAuthenticated, async (req, res) => {
+  try {
+    const sessionUser = req.user as any;
+    const authenticatedUserId = sessionUser.claims.sub;
+    
+    // Ownership check
+    if (req.params.userId !== authenticatedUserId) {
+      return res.status(403).json({ message: "Forbidden" });
+    }
+    
+    // Validate update payload
+    const { clientPreferencesSchema } = await import("@shared/schema");
+    const validated = clientPreferencesSchema.partial().parse(req.body);
+    
+    const preferences = await storage.updatePreferences(req.params.userId, validated);
+    
+    if (!preferences) {
+      return res.status(404).json({ message: "Preferences not found" });
+    }
+    
+    res.json(preferences);
+  } catch (error: any) {
+    console.error("Error updating preferences:", error);
+    if (error.name === "ZodError") {
+      return res.status(400).json({ message: "Invalid preferences data", errors: error.errors });
+    }
+    res.status(500).json({ message: "Internal server error" });
+  }
 });

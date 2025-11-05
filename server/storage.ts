@@ -1,40 +1,61 @@
 import type {
-  User, UpsertUser,
+  User, InsertUser, UpsertUser,
+  Profile, InsertProfile,
+  Interview, InsertInterview,
+  Preferences, InsertPreferences,
+  Match, InsertMatch,
+  Payment, InsertPayment,
+  Conversation, InsertConversation,
+  Message, InsertMessage
 } from "@shared/schema";
 
-// Storage interface - minimal for now, will be replaced with database
+// Storage interface
 export interface IStorage {
+  // Users
   getUser(id: string): Promise<User | null>;
+  getUserByEmail(email: string): Promise<User | null>;
   upsertUser(user: UpsertUser): Promise<User>;
+  createUser(user: InsertUser): Promise<User>;
+  updateUser(id: string, user: Partial<User>): Promise<User | null>;
+  
+  // Profiles
+  getProfile(userId: string): Promise<Profile | null>;
+  createProfile(profile: InsertProfile): Promise<Profile>;
+  updateProfile(userId: string, profile: Partial<Profile>): Promise<Profile | null>;
+  
+  // Interviews
+  getInterview(userId: string): Promise<Interview | null>;
+  createInterview(interview: InsertInterview): Promise<Interview>;
+  updateInterview(userId: string, interview: Partial<Interview>): Promise<Interview | null>;
+  
+  // Preferences
+  getPreferences(userId: string): Promise<Preferences | null>;
+  createPreferences(preferences: InsertPreferences): Promise<Preferences>;
+  updatePreferences(userId: string, preferences: Partial<Preferences>): Promise<Preferences | null>;
+  
+  // Matches
+  getMatches(userId: string, status?: string): Promise<Match[]>;
+  getMatch(id: number): Promise<Match | null>;
+  createMatch(match: InsertMatch): Promise<Match>;
+  updateMatch(id: number, match: Partial<Match>): Promise<Match | null>;
+  
+  // Payments
+  getPayments(userId: string): Promise<Payment[]>;
+  createPayment(payment: InsertPayment): Promise<Payment>;
+  updatePayment(id: number, payment: Partial<Payment>): Promise<Payment | null>;
+  
+  // Conversations
+  getConversations(userId: string): Promise<Conversation[]>;
+  getConversation(id: number): Promise<Conversation | null>;
+  createConversation(conversation: InsertConversation): Promise<Conversation>;
+  
+  // Messages
+  getMessages(conversationId: number): Promise<Message[]>;
+  createMessage(message: InsertMessage): Promise<Message>;
 }
 
-// Temporary in-memory storage - will be replaced with database in task 2
-export class MemStorage implements IStorage {
-  private users: Map<string, User> = new Map();
-  
-  async getUser(id: string): Promise<User | null> {
-    return this.users.get(id) || null;
-  }
-  
-  async upsertUser(user: UpsertUser): Promise<User> {
-    const existingUser = this.users.get(user.id!);
-    const now = new Date();
-    
-    const updatedUser: User = {
-      ...existingUser,
-      ...user,
-      id: user.id || existingUser?.id || crypto.randomUUID(),
-      createdAt: existingUser?.createdAt || now,
-      updatedAt: now,
-      gender: user.gender || existingUser?.gender || null,
-      phone: user.phone || existingUser?.phone || null,
-      profileCompleted: user.profileCompleted ?? existingUser?.profileCompleted ?? false,
-      interviewCompleted: user.interviewCompleted ?? existingUser?.interviewCompleted ?? false,
-    };
-    
-    this.users.set(updatedUser.id, updatedUser);
-    return updatedUser;
-  }
-}
+// Import database storage
+import { DbStorage } from "./dbStorage";
 
-export const storage = new MemStorage();
+// Export database storage instance
+export const storage = new DbStorage();

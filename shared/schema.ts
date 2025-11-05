@@ -178,7 +178,7 @@ export const messages = pgTable("messages", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
-// Insert schemas
+// Insert schemas (server-side, includes userId)
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true, updatedAt: true });
 export const upsertUserSchema = createInsertSchema(users).omit({ createdAt: true, updatedAt: true });
 export const insertProfileSchema = createInsertSchema(profiles).omit({ id: true, updatedAt: true });
@@ -188,6 +188,14 @@ export const insertMatchSchema = createInsertSchema(matches).omit({ id: true, cr
 export const insertPaymentSchema = createInsertSchema(payments).omit({ id: true, createdAt: true, completedAt: true });
 export const insertConversationSchema = createInsertSchema(conversations).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertMessageSchema = createInsertSchema(messages).omit({ id: true, createdAt: true });
+
+// Client-side schemas (omit userId - server will inject it)
+export const clientProfileSchema = insertProfileSchema.omit({ userId: true });
+export const clientInterviewSchema = insertInterviewSchema.omit({ userId: true });
+export const clientPreferencesSchema = insertPreferencesSchema.omit({ userId: true });
+export const clientMatchSchema = insertMatchSchema.omit({ userId: true });
+export const clientPaymentSchema = insertPaymentSchema.omit({ userId: true });
+export const clientConversationSchema = insertConversationSchema.omit({ userId: true });
 
 // Types
 export type User = typeof users.$inferSelect;
