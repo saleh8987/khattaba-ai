@@ -76,14 +76,20 @@ export default function ProfileSetup() {
     mutationFn: async (data: ClientProfile) => {
       return apiRequest("POST", "/api/profiles", data);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/profiles"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/user"] });
+    onSuccess: async () => {
+      // Wait for user cache to update before navigating
+      await queryClient.invalidateQueries({ queryKey: ["/api/user"] });
+      await queryClient.refetchQueries({ queryKey: ["/api/user"] });
+      
       toast({
         title: "تم إنشاء الملف الشخصي بنجاح",
         description: "يمكنك الآن إكمال المقابلة الصوتية الذكية",
       });
-      navigate("/interactive-interview");
+      
+      // Small delay to ensure state updates before navigation
+      setTimeout(() => {
+        navigate("/interactive-interview");
+      }, 100);
     },
     onError: (error: any) => {
       toast({
@@ -135,13 +141,14 @@ export default function ProfileSetup() {
   const progress = (currentStep / TOTAL_STEPS) * 100;
 
   return (
-    <div className="min-h-screen bg-background py-12 px-4">
-      <div className="max-w-3xl mx-auto">
-        <div className="mb-8">
-          <h1 className="text-4xl font-bold text-center mb-2" data-testid="text-page-title">
+    <div className="min-h-screen bg-background">
+      {/* Header - Sticky */}
+      <div className="sticky top-0 z-10 bg-background/95 backdrop-blur-sm border-b py-4 px-4">
+        <div className="max-w-3xl mx-auto">
+          <h1 className="text-2xl md:text-3xl font-bold text-center mb-2" data-testid="text-page-title">
             إنشاء ملفك الشخصي
           </h1>
-          <p className="text-center text-muted-foreground mb-6" data-testid="text-page-description">
+          <p className="text-center text-muted-foreground mb-3 text-sm" data-testid="text-page-description">
             أكمل المعلومات التالية لنساعدك في إيجاد الشريك المناسب
           </p>
           <div className="space-y-2">
@@ -152,57 +159,74 @@ export default function ProfileSetup() {
             <Progress value={progress} data-testid="progress-profile-completion" />
           </div>
         </div>
+      </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>{getStepTitle(currentStep)}</CardTitle>
-            <CardDescription>{getStepDescription(currentStep)}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Form {...form}>
-              <form className="space-y-6">
-                {currentStep === 1 && <Step1BasicInfo form={form} />}
-                {currentStep === 2 && <Step2PhysicalAttributes form={form} userGender={user?.gender || undefined} />}
-                {currentStep === 3 && <Step3EducationCareer form={form} />}
-                {currentStep === 4 && <Step4ReligiousCultural form={form} userGender={user?.gender || undefined} />}
-                {currentStep === 5 && <Step5Family form={form} />}
-                {currentStep === 6 && <Step6Lifestyle form={form} />}
-                {currentStep === 7 && <Step7AboutYou form={form} />}
+      {/* Main Content */}
+      <div className="px-4 py-6 pb-32">
+        <div className="max-w-3xl mx-auto">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-xl">{getStepTitle(currentStep)}</CardTitle>
+              <CardDescription>{getStepDescription(currentStep)}</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Form {...form}>
+                <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); nextStep(); }}>
+                  {currentStep === 1 && <Step1BasicInfo form={form} />}
+                  {currentStep === 2 && <Step2PhysicalAttributes form={form} userGender={user?.gender || undefined} />}
+                  {currentStep === 3 && <Step3EducationCareer form={form} />}
+                  {currentStep === 4 && <Step4ReligiousCultural form={form} userGender={user?.gender || undefined} />}
+                  {currentStep === 5 && <Step5Family form={form} />}
+                  {currentStep === 6 && <Step6Lifestyle form={form} />}
+                  {currentStep === 7 && <Step7AboutYou form={form} />}
 
-                <div className="flex gap-4 pt-6">
-                  {currentStep > 1 && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={prevStep}
-                      className="flex-1"
-                      data-testid="button-prev-step"
-                    >
-                      <ChevronRight className="w-4 h-4 ml-2" />
-                      السابق
-                    </Button>
-                  )}
-                  <Button
-                    type="button"
-                    onClick={nextStep}
-                    disabled={createProfileMutation.isPending}
-                    className="flex-1"
-                    data-testid="button-next-step"
-                  >
-                    {currentStep === TOTAL_STEPS ? (
-                      createProfileMutation.isPending ? "جاري الحفظ..." : "حفظ الملف الشخصي"
-                    ) : (
-                      <>
-                        التالي
-                        <ChevronLeft className="w-4 h-4 mr-2" />
-                      </>
-                    )}
-                  </Button>
-                </div>
-              </form>
-            </Form>
-          </CardContent>
-        </Card>
+                  {/* Action Buttons - Inside Form with Sticky Positioning */}
+                  <div className="sticky bottom-0 left-0 right-0 bg-card/95 backdrop-blur-sm border-t pt-6 pb-4 -mx-6 px-6 mt-8">
+                    <div className="flex gap-3">
+                      {currentStep > 1 && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={prevStep}
+                          className="flex-1"
+                          size="lg"
+                          data-testid="button-prev-step"
+                        >
+                          <ChevronRight className="w-5 h-5 ml-2" />
+                          السابق
+                        </Button>
+                      )}
+                      <Button
+                        type="submit"
+                        disabled={createProfileMutation.isPending}
+                        className="flex-1"
+                        size="lg"
+                        data-testid="button-next-step"
+                      >
+                        {currentStep === TOTAL_STEPS ? (
+                          createProfileMutation.isPending ? (
+                            <>
+                              <span className="animate-pulse">جاري الحفظ...</span>
+                            </>
+                          ) : (
+                            <>
+                              حفظ الملف الشخصي ✓
+                            </>
+                          )
+                        ) : (
+                          <>
+                            التالي
+                            <ChevronLeft className="w-5 h-5 mr-2" />
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+                </form>
+              </Form>
+            </CardContent>
+          </Card>
+        </div>
       </div>
     </div>
   );
