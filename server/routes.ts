@@ -214,26 +214,57 @@ routes.post("/api/videoask-webhook", async (req, res) => {
 });
 
 // ============================================
-// Tavus Conversational Video Interface Endpoints
+// Voice Interview Endpoints (ChatGPT + TTS/STT)
 // ============================================
 
-// Create Tavus conversation session
-routes.post("/api/tavus/create-conversation", isAuthenticated, async (req, res) => {
+// Start voice interview session
+routes.post("/api/voice-interview/start", isAuthenticated, async (req, res) => {
   try {
     const sessionUser = req.user as any;
     const userId = sessionUser.claims.sub;
-    const { language = "ar" } = req.body;
 
-    const TAVUS_API_KEY = process.env.TAVUS_API_KEY;
-    const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
-    
-    if (!TAVUS_API_KEY) {
-      return res.status(500).json({
+    // Check if already completed
+    const user = await storage.getUser(userId);
+    if (user?.interviewCompleted) {
+      return res.status(400).json({
         success: false,
-        message: "Tavus API key not configured"
+        message: "Interview already completed"
       });
     }
 
+    // Get user for context
+    const userInfo = await storage.getUser(userId);
+    
+    res.json({
+      success: true,
+      userId,
+      profile: userInfo ? {
+        firstName: userInfo.firstName,
+        lastName: userInfo.lastName,
+        gender: userInfo.gender
+      } : null,
+      totalQuestions: 15,
+      message: "Voice interview session started"
+    });
+  } catch (error: any) {
+    console.error("[Voice Interview] Error starting session:", error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to start interview session",
+      error: error.message
+    });
+  }
+});
+
+// Generate next interview question using OpenAI
+routes.post("/api/voice-interview/question", isAuthenticated, async (req, res) => {
+  try {
+    const sessionUser = req.user as any;
+    const userId = sessionUser.claims.sub;
+    const { conversationHistory = [], questionNumber = 1 } = req.body;
+
+    const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
+    
     if (!OPENAI_API_KEY) {
       return res.status(500).json({
         success: false,
@@ -241,77 +272,83 @@ routes.post("/api/tavus/create-conversation", isAuthenticated, async (req, res) 
       });
     }
 
-    // Get user profile for context
+    // Get user and profile for context
+    const userInfo = await storage.getUser(userId);
     const profile = await storage.getProfile(userId);
     
-    // Build persona instructions for Tavus avatar
-    const personaInstructions = `أنت محاور ذكي لتطبيق زواج إسلامي يسمى "الخطّابة الذكية". مهمتك طرح أسئلة عميقة ومدروسة لفهم شخصية المتقدم وقيمه ورؤيته للزواج.
+    // Build context for OpenAI
+    const systemPrompt = `أنت محاور ذكي لتطبيق زواج إسلامي يسمى "الخطّابة الذكية". مهمتك طرح أسئلة عميقة ومدروسة لفهم شخصية المتقدم وقيمه ورؤيته للزواج.
 
 قواعد المقابلة:
-- ابدأ بترحيب ودي وسؤال المتقدم عن اسمه
-- اطرح 15 سؤالاً تدريجياً
+- اطرح سؤالاً واحداً فقط في كل مرة
 - اجعل الأسئلة شخصية وعميقة
 - ابنِ على إجابات المتقدم السابقة
 - ركز على: القيم، الأهداف، الأسرة، الدين، الحياة الزوجية، التعامل مع الخلافات
 - استخدم لغة عربية فصحى واضحة
 - كن محترماً ومهنياً ودافئاً
-- استمع جيداً وتفاعل مع الإجابات
+- السؤال يجب أن يكون واضحاً ومباشراً لأنه سيُقرأ بصوت
 
 معلومات عن المتقدم:
-${profile ? `
-- الاسم: ${profile.fullName || 'لم يحدد بعد'}
-- الجنس: ${profile.gender || 'لم يحدد'}
-- العمر: ${profile.age || 'لم يحدد'}
-` : 'سيتم التعرف عليها خلال المقابلة'}
+${userInfo ? `
+- الاسم: ${userInfo.firstName || ''} ${userInfo.lastName || ''}
+- الجنس: ${userInfo.gender || 'غير محدد'}
+` : ''}${profile ? `
+- العمر: ${profile.age || 'غير محدد'}
+` : 'لا توجد معلومات متاحة'}
 
-تذكر: هدفك فهم شخصية المتقدم بعمق لمساعدته في إيجاد شريك حياة مناسب.`;
+رقم السؤال الحالي: ${questionNumber} من 15`;
 
-    // Call Tavus API to create conversation
-    const tavusResponse = await fetch("https://tavusapi.com/v2/conversations", {
+    const messages = [
+      { role: "system", content: systemPrompt },
+      ...conversationHistory.map((item: any) => ([
+        { role: "assistant", content: item.question },
+        { role: "user", content: item.answer }
+      ])).flat(),
+      { 
+        role: "user", 
+        content: questionNumber === 1 
+          ? "ابدأ المقابلة بسؤال ترحيبي وسؤال أول عن القيم الأساسية في الحياة" 
+          : "اطرح السؤال التالي بناءً على الإجابات السابقة"
+      }
+    ];
+
+    // Call OpenAI API
+    const openaiResponse = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: {
-        "x-api-key": TAVUS_API_KEY,
+        "Authorization": `Bearer ${OPENAI_API_KEY}`,
         "Content-Type": "application/json"
       },
       body: JSON.stringify({
-        replica_id: process.env.TAVUS_REPLICA_ID || undefined, // Optional: custom replica
-        persona_id: process.env.TAVUS_PERSONA_ID || undefined,  // Optional: pre-configured persona
-        conversation_name: `Interview_${userId}_${Date.now()}`,
-        conversational_context: personaInstructions,
-        custom_greeting: "مرحباً! أنا سعيد بإجراء هذه المقابلة معك. دعنا نتعرف على بعضنا أكثر.",
-        properties: {
-          max_call_duration: 1800, // 30 minutes
-          participant_left_timeout: 60,
-          enable_recording: false, // Privacy: don't record
-          enable_transcription: true, // Enable for analysis
-          language: "ar"
-        },
-        callback_url: `${process.env.REPLIT_URL || 'http://localhost:5000'}/api/tavus/callback`
+        model: "gpt-4o-mini",
+        messages,
+        temperature: 0.7,
+        max_tokens: 300
       })
     });
 
-    if (!tavusResponse.ok) {
-      const error = await tavusResponse.json();
-      console.error("[Tavus] Conversation creation failed:", error);
-      return res.status(tavusResponse.status).json({
+    if (!openaiResponse.ok) {
+      const error = await openaiResponse.json();
+      console.error("[Voice Interview] Question generation failed:", error);
+      return res.status(openaiResponse.status).json({
         success: false,
-        message: "Failed to create Tavus conversation",
+        message: "Failed to generate question",
         error
       });
     }
 
-    const conversationData = await tavusResponse.json();
-    
-    console.log(`[Tavus] Created conversation for user: ${userId}`);
-    
+    const openaiData = await openaiResponse.json();
+    const question = openaiData.choices[0]?.message?.content || "ما هي أهم القيم في حياتك؟";
+
+    console.log(`[Voice Interview] Generated question ${questionNumber} for user: ${userId}`);
+
     res.json({
       success: true,
-      conversationUrl: conversationData.conversation_url,
-      conversationId: conversationData.conversation_id,
-      userId
+      question,
+      questionNumber
     });
   } catch (error: any) {
-    console.error("[Tavus] Error creating conversation:", error);
+    console.error("[Voice Interview] Error generating question:", error);
     res.status(500).json({
       success: false,
       message: "Internal server error",
@@ -320,73 +357,192 @@ ${profile ? `
   }
 });
 
-// Tavus callback endpoint (receives transcription and conversation end events)
-routes.post("/api/tavus/callback", async (req, res) => {
+// Convert text to speech using OpenAI TTS
+routes.post("/api/voice-interview/tts", isAuthenticated, async (req, res) => {
   try {
-    const { event_type, conversation_id, transcript, participant_id } = req.body;
-    
-    console.log(`[Tavus] Received callback:`, event_type);
-    
-    // Handle different event types
-    if (event_type === 'conversation.ended') {
-      // Conversation ended - we'll get final transcript
-      console.log(`[Tavus] Conversation ended: ${conversation_id}`);
-    }
-    
-    // Acknowledge receipt
-    res.status(200).json({ received: true });
-  } catch (error: any) {
-    console.error("[Tavus] Callback error:", error);
-    res.status(500).json({ error: error.message });
-  }
-});
+    const { text } = req.body;
 
-// Save Tavus interview results and send to n8n
-routes.post("/api/tavus/save-interview", isAuthenticated, async (req, res) => {
-  try {
-    const sessionUser = req.user as any;
-    const userId = sessionUser.claims.sub;
-    const { conversationData } = req.body;
-
-    if (!conversationData || !Array.isArray(conversationData)) {
+    if (!text) {
       return res.status(400).json({
         success: false,
-        message: "conversationData array is required"
+        message: "Text is required"
       });
     }
 
-    // Format responses for storage
-    const responses = conversationData.map((item: any, index: number) => ({
-      question: item.type === 'question' ? item.text : '',
-      answer: item.type === 'answer' ? item.text : '',
+    const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
+    
+    if (!OPENAI_API_KEY) {
+      return res.status(500).json({
+        success: false,
+        message: "OpenAI API key not configured"
+      });
+    }
+
+    // Call OpenAI TTS API
+    const ttsResponse = await fetch("https://api.openai.com/v1/audio/speech", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${OPENAI_API_KEY}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        model: "tts-1", // Faster, cheaper model
+        voice: "alloy", // Clear voice that works well with Arabic
+        input: text,
+        speed: 1.0
+      })
+    });
+
+    if (!ttsResponse.ok) {
+      const error = await ttsResponse.text();
+      console.error("[Voice Interview] TTS failed:", error);
+      return res.status(ttsResponse.status).json({
+        success: false,
+        message: "Failed to generate speech",
+        error
+      });
+    }
+
+    // Get audio buffer
+    const audioBuffer = await ttsResponse.arrayBuffer();
+    
+    // Send audio as base64
+    const base64Audio = Buffer.from(audioBuffer).toString('base64');
+
+    console.log(`[Voice Interview] Generated TTS audio (${audioBuffer.byteLength} bytes)`);
+
+    res.json({
+      success: true,
+      audio: base64Audio,
+      format: "mp3"
+    });
+  } catch (error: any) {
+    console.error("[Voice Interview] Error in TTS:", error);
+    res.status(500).json({
+      success: false,
+      message: "Internal server error",
+      error: error.message
+    });
+  }
+});
+
+// Convert speech to text using OpenAI Whisper
+routes.post("/api/voice-interview/stt", isAuthenticated, async (req, res) => {
+  try {
+    const { audioData } = req.body; // Base64 encoded audio
+
+    if (!audioData) {
+      return res.status(400).json({
+        success: false,
+        message: "Audio data is required"
+      });
+    }
+
+    const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
+    
+    if (!OPENAI_API_KEY) {
+      return res.status(500).json({
+        success: false,
+        message: "OpenAI API key not configured"
+      });
+    }
+
+    // Convert base64 to buffer
+    const audioBuffer = Buffer.from(audioData, 'base64');
+    
+    // Create FormData with audio file
+    const formData = new FormData();
+    const blob = new Blob([audioBuffer], { type: 'audio/webm' });
+    formData.append('file', blob, 'audio.webm');
+    formData.append('model', 'whisper-1');
+    formData.append('language', 'ar'); // Arabic language
+
+    // Call OpenAI Whisper API
+    const whisperResponse = await fetch("https://api.openai.com/v1/audio/transcriptions", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${OPENAI_API_KEY}`,
+      },
+      body: formData
+    });
+
+    if (!whisperResponse.ok) {
+      const error = await whisperResponse.json();
+      console.error("[Voice Interview] STT failed:", error);
+      return res.status(whisperResponse.status).json({
+        success: false,
+        message: "Failed to transcribe audio",
+        error
+      });
+    }
+
+    const whisperData = await whisperResponse.json();
+    const transcription = whisperData.text || "";
+
+    console.log(`[Voice Interview] Transcribed audio: "${transcription}"`);
+
+    res.json({
+      success: true,
+      transcription
+    });
+  } catch (error: any) {
+    console.error("[Voice Interview] Error in STT:", error);
+    res.status(500).json({
+      success: false,
+      message: "Internal server error",
+      error: error.message
+    });
+  }
+});
+
+// Save voice interview results and send to n8n
+routes.post("/api/voice-interview/save", isAuthenticated, async (req, res) => {
+  try {
+    const sessionUser = req.user as any;
+    const userId = sessionUser.claims.sub;
+    const { questions, answers, conversationData, duration } = req.body;
+
+    if (!questions || !answers || !Array.isArray(questions) || !Array.isArray(answers)) {
+      return res.status(400).json({
+        success: false,
+        message: "questions and answers arrays are required"
+      });
+    }
+
+    // Format conversation for interview storage (compatible with existing structure)
+    const formattedResponses = questions.map((question: string, index: number) => ({
+      question,
+      answer: answers[index] || "",
       questionNumber: index + 1,
-      timestamp: item.timestamp || new Date().toISOString()
+      timestamp: conversationData?.[index]?.timestamp || new Date().toISOString()
     }));
 
-    // Create or update interview record
+    // Save to interviews table (text-based - for compatibility)
     const existingInterview = await storage.getInterview(userId);
     
     if (existingInterview) {
       await storage.updateInterview(userId, {
-        responses,
+        responses: formattedResponses,
         aiAnalysis: {
-          source: "tavus_interactive",
+          source: "voice_interactive",
           completedAt: new Date().toISOString(),
-          totalQuestions: responses.length
+          totalQuestions: questions.length,
+          duration
         }
       });
-      console.log(`[Tavus] Updated interview for user: ${userId}`);
+      console.log(`[Voice Interview] Updated interview for user: ${userId}`);
     } else {
       await storage.createInterview({
         userId,
-        responses,
+        responses: formattedResponses,
         aiAnalysis: {
-          source: "tavus_interactive",
+          source: "voice_interactive",
           completedAt: new Date().toISOString(),
-          totalQuestions: responses.length
+          totalQuestions: questions.length,
+          duration
         }
       });
-      console.log(`[Tavus] Created interview for user: ${userId}`);
+      console.log(`[Voice Interview] Created interview for user: ${userId}`);
     }
 
     // Update user status
@@ -397,24 +553,27 @@ routes.post("/api/tavus/save-interview", isAuthenticated, async (req, res) => {
     // Send to n8n for enhanced analysis
     try {
       await notifyInterviewCompleted(userId, {
-        source: "tavus_interactive",
-        responses: conversationData,
-        completedAt: new Date().toISOString()
+        source: "voice_interactive",
+        responses: formattedResponses,
+        questions,
+        answers,
+        completedAt: new Date().toISOString(),
+        duration
       });
-      console.log(`[Tavus] Sent interview data to n8n for user: ${userId}`);
+      console.log(`[Voice Interview] Sent interview data to n8n for user: ${userId}`);
     } catch (n8nError) {
-      console.error("[Tavus] Failed to notify n8n:", n8nError);
+      console.error("[Voice Interview] Failed to notify n8n:", n8nError);
       // Continue even if n8n fails
     }
 
     res.json({
       success: true,
-      message: "Interview saved successfully",
+      message: "Voice interview saved successfully",
       userId,
       interviewCompleted: true
     });
   } catch (error: any) {
-    console.error("[Tavus] Error saving interview:", error);
+    console.error("[Voice Interview] Error saving interview:", error);
     res.status(500).json({
       success: false,
       message: "Failed to save interview",
