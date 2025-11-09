@@ -101,15 +101,25 @@ export default function ProfileSetup() {
   });
 
   const onSubmit = (data: ClientProfile) => {
-    // Clean up empty optional fields
-    const cleanedData: any = { ...data };
+    // Clean up ALL empty fields (empty strings, undefined, null)
+    const cleanedData: any = {};
     
-    // Remove empty optional fields
-    if (!cleanedData.height) delete cleanedData.height;
-    if (!cleanedData.bodyType) delete cleanedData.bodyType;
-    if (!cleanedData.income) delete cleanedData.income;
-    if (!cleanedData.sect) delete cleanedData.sect;
-    if (!cleanedData.familyStatus) delete cleanedData.familyStatus;
+    Object.keys(data).forEach((key) => {
+      const value = (data as any)[key];
+      
+      // Skip empty strings, undefined, null
+      if (value === "" || value === undefined || value === null) {
+        return;
+      }
+      
+      // Skip empty arrays
+      if (Array.isArray(value) && value.length === 0) {
+        return;
+      }
+      
+      // Include non-empty values
+      cleanedData[key] = value;
+    });
     
     // Gender-specific fields
     if (user?.gender === "male") {
@@ -118,6 +128,7 @@ export default function ProfileSetup() {
       delete cleanedData.beard;
     }
 
+    console.log("Submitting profile data:", cleanedData);
     createProfileMutation.mutate(cleanedData);
   };
 
