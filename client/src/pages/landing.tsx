@@ -4,17 +4,19 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Heart, Shield, Sparkles, Users, MessageCircle, Lock } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
+import { useNextOnboardingStep } from "@/hooks/use-onboarding";
 
 export default function Landing() {
   const { isAuthenticated, isLoading, login } = useAuth();
+  const { nextStep, loading: onboardingLoading } = useNextOnboardingStep();
   const [, setLocation] = useLocation();
   
-  // Redirect authenticated users to dashboard
+  // Redirect authenticated users to their next onboarding step
   useEffect(() => {
-    if (isAuthenticated && !isLoading) {
-      setLocation("/dashboard");
+    if (isAuthenticated && !isLoading && !onboardingLoading && nextStep && nextStep !== "/") {
+      setLocation(nextStep);
     }
-  }, [isAuthenticated, isLoading, setLocation]);
+  }, [isAuthenticated, isLoading, onboardingLoading, nextStep, setLocation]);
   
   if (isLoading) {
     return (

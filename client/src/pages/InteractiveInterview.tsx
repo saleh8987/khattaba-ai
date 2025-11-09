@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import { useAuth } from "@/hooks/use-auth";
+import { useOnboardingGuard } from "@/hooks/use-onboarding";
 import { useLocation } from "wouter";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,13 @@ export default function InteractiveInterview() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   
+  // Ensure user has completed profile before accessing interview
+  const { isLoading: guardLoading, canAccess } = useOnboardingGuard({
+    requireAuth: true,
+    requireProfile: true,
+    requireInterview: false
+  });
+  
   // Interview state
   const [currentQuestionNumber, setCurrentQuestionNumber] = useState(0);
   const [currentQuestion, setCurrentQuestion] = useState("");
@@ -60,8 +68,11 @@ export default function InteractiveInterview() {
   const videoPreviewRef = useRef<HTMLVideoElement>(null);
   const audioPlayerRef = useRef<HTMLAudioElement>(null);
   const startTimeRef = useRef<number>(Date.now());
+  const hasInitializedRef = useRef(false);
 
   useEffect(() => {
+    if (guardLoading || !canAccess) return;
+    
     if (!user) {
       setLocation("/");
       return;
@@ -70,6 +81,10 @@ export default function InteractiveInterview() {
     if (user.interviewCompleted) {
       return;
     }
+
+    // Only initialize once to prevent re-runs on user object updates
+    if (hasInitializedRef.current) return;
+    hasInitializedRef.current = true;
 
     // Initialize interview
     initializeInterview();
@@ -421,9 +436,7 @@ export default function InteractiveInterview() {
     }
   };
 
-  const handleSkipToTextInterview = () => {
-    setLocation("/interview");
-  };
+  // Interview completion logic handles navigation automatically
 
   // Helper function to convert base64 to blob
   const base64ToBlob = (base64: string, type: string): Blob => {
@@ -749,20 +762,6 @@ export default function InteractiveInterview() {
               </Card>
             )}
           </div>
-        </div>
-
-        {/* Alternative Option */}
-        <div className="text-center mt-8">
-          <p className="text-sm text-muted-foreground mb-3">
-            تواجه مشكلة؟ يمكنك استخدام المقابلة النصية بدلاً من ذلك
-          </p>
-          <Button 
-            variant="outline" 
-            onClick={handleSkipToTextInterview}
-            data-testid="button-skip-to-text-interview"
-          >
-            الانتقال للمقابلة النصية
-          </Button>
         </div>
 
         {/* Privacy Notice */}

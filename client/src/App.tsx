@@ -11,6 +11,8 @@ import InteractiveInterview from "@/pages/InteractiveInterview";
 import ProfileSetup from "@/pages/ProfileSetup";
 import Dashboard from "@/pages/dashboard";
 import MatchDetail from "@/pages/match-detail";
+import Profile from "@/pages/profile";
+import AIChat from "@/pages/ai-chat";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -20,6 +22,8 @@ function Router() {
       <Route path="/interview" component={Interview} />
       <Route path="/interactive-interview" component={InteractiveInterview} />
       <Route path="/profile-setup" component={ProfileSetup} />
+      <Route path="/profile" component={Profile} />
+      <Route path="/ai-chat" component={AIChat} />
       <Route path="/dashboard" component={Dashboard} />
       <Route path="/match/:id" component={MatchDetail} />
       <Route component={NotFound} />

@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Heart, X, Sparkles, MapPin, Briefcase, GraduationCap, User, MessageCircle, Lock } from "lucide-react";
+import { useOnboardingGuard } from "@/hooks/use-onboarding";
 
 // Mock match data
 const mockMatches = [
@@ -52,6 +53,21 @@ const mockMatches = [
 
 export default function Dashboard() {
   const [activeTab, setActiveTab] = useState("new");
+  const { isLoading, user, canAccess } = useOnboardingGuard({
+    requireAuth: true,
+    requireProfile: true,
+    requireInterview: true
+  });
+
+  if (isLoading || !canAccess) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center space-y-4">
+          <div className="animate-pulse text-muted-foreground">جاري التحميل...</div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background">
@@ -84,7 +100,9 @@ export default function Dashboard() {
         <div className="container max-w-7xl mx-auto px-4 py-8">
           <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <div>
-              <h2 className="text-3xl font-bold mb-2">مرحباً بك، أحمد 👋</h2>
+              <h2 className="text-3xl font-bold mb-2">
+                مرحباً بك، {user?.firstName} 👋
+              </h2>
               <p className="text-lg text-muted-foreground">
                 لديك {mockMatches.length} تطابقات جديدة بانتظارك
               </p>

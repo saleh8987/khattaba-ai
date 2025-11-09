@@ -78,11 +78,12 @@ export default function ProfileSetup() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/profiles"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/user"] });
       toast({
         title: "تم إنشاء الملف الشخصي بنجاح",
-        description: "يمكنك الآن إكمال المقابلة مع مساعد الذكاء الاصطناعي",
+        description: "يمكنك الآن إكمال المقابلة الصوتية الذكية",
       });
-      navigate("/interview");
+      navigate("/interactive-interview");
     },
     onError: (error: any) => {
       toast({
