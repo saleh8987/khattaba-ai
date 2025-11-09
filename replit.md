@@ -101,14 +101,14 @@ The database follows a normalized relational model with the following core entit
 - OpenAI GPT-4o-mini integration for interview conversation and personality analysis (✅ IMPLEMENTED)
 - AI matchmaker conducts personalized interviews through chat interface
 - Analyzes interview responses to extract personality traits, values, and deal-breakers
-- **VideoAsk Integration (✅ IMPLEMENTED)** for video-based interviews:
-  - Asynchronous video interview platform with webhook support
-  - Automatic transcription in 90+ languages (including Arabic)
-  - AI analysis of voice tone, body language, and facial expressions
-  - Seamless integration with n8n workflow automation
-  - Video interviews provide richer personality insights than text-only
+- **Voice Interview System (✅ IMPLEMENTED)** - Cost-effective alternative to avatar solutions (~$0.10/min):
+  - ChatGPT generates contextual questions using GPT-4o-mini
+  - OpenAI TTS converts questions to natural Arabic speech
+  - Users record themselves on video while answering (MediaRecorder API)
+  - OpenAI Whisper transcribes audio to text with manual editing capability
+  - No expensive avatar service needed - users record themselves
+  - Full n8n integration for enhanced analysis and notifications
 - LangChain and vector databases (Pinecone or Supabase Vector) planned for semantic profile matching
-- OpenAI Whisper for enhanced voice transcription (used via n8n pipeline)
 
 **Payment Processing:**
 - Stripe integration (@stripe/stripe-js, @stripe/react-stripe-js) for secure payment handling
@@ -127,13 +127,9 @@ The database follows a normalized relational model with the following core entit
 
 **Communication & Automation:**
 - n8n workflow automation (✅ INTEGRATED) for:
-  - **VideoAsk interview processing** (webhook: https://sakeh.app.n8n.cloud/webhook/videoask-interview)
-    - Receives video interview data from VideoAsk
-    - Analyzes video content with AI (voice, body language, facial expressions)
-    - Enhances transcription with OpenAI Whisper
-    - Sends processed results to Replit endpoint: `/api/videoask-webhook`
   - Interview completion notifications (webhook: https://sakeh.app.n8n.cloud/webhook/interview-webhook)
   - Enhanced AI analysis pipeline (sends interview data to n8n, receives processed analysis back)
+  - Voice interview processing and transcription enhancement
   - Profile completion notifications
   - Match creation notifications
   - Payment completion notifications
