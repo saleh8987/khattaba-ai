@@ -13,6 +13,7 @@ import Dashboard from "@/pages/dashboard";
 import MatchDetail from "@/pages/match-detail";
 import Profile from "@/pages/profile";
 import AIChat from "@/pages/ai-chat";
+import TestN8N from "@/pages/test-n8n";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -26,6 +27,7 @@ function Router() {
       <Route path="/ai-chat" component={AIChat} />
       <Route path="/dashboard" component={Dashboard} />
       <Route path="/match/:id" component={MatchDetail} />
+      <Route path="/test-n8n" component={TestN8N} />
       <Route component={NotFound} />
     </Switch>
   );
