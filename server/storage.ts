@@ -39,6 +39,15 @@ export interface IStorage {
   createMatch(match: InsertMatch): Promise<Match>;
   updateMatch(id: number, match: Partial<Match>): Promise<Match | null>;
   
+  // Matching utilities
+  listProfilesForMatching(filters: {
+    gender?: string;
+    profileCompleted?: boolean;
+    interviewCompleted?: boolean;
+    excludeUserIds?: string[];
+    limit?: number;
+  }): Promise<Array<{ user: User; profile: Profile; interview: Interview | null }>>;
+  
   // Payments
   getPayments(userId: string): Promise<Payment[]>;
   createPayment(payment: InsertPayment): Promise<Payment>;

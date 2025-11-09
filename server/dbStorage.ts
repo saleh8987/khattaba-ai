@@ -1,4 +1,4 @@
-import { eq, and, or } from "drizzle-orm";
+import { eq, and, or, notInArray } from "drizzle-orm";
 import { db } from "./db";
 import {
   users,
@@ -187,6 +187,58 @@ export class DbStorage implements IStorage {
       .returning();
     
     return result[0] || null;
+  }
+  
+  async listProfilesForMatching(filters: {
+    gender?: string;
+    profileCompleted?: boolean;
+    interviewCompleted?: boolean;
+    excludeUserIds?: string[];
+    limit?: number;
+  }): Promise<Array<{ user: User; profile: Profile; interview: Interview | null }>> {
+    const conditions = [];
+    
+    if (filters.gender) {
+      conditions.push(eq(users.gender, filters.gender));
+    }
+    if (filters.profileCompleted !== undefined) {
+      conditions.push(eq(users.profileCompleted, filters.profileCompleted));
+    }
+    if (filters.interviewCompleted !== undefined) {
+      conditions.push(eq(users.interviewCompleted, filters.interviewCompleted));
+    }
+    // Apply exclusions in SQL WHERE clause (not post-query)
+    if (filters.excludeUserIds && filters.excludeUserIds.length > 0) {
+      conditions.push(notInArray(users.id, filters.excludeUserIds));
+    }
+    
+    let query = db
+      .select({
+        user: users,
+        profile: profiles,
+        interview: interviews
+      })
+      .from(users)
+      .innerJoin(profiles, eq(users.id, profiles.userId)) // innerJoin ensures profile exists
+      .leftJoin(interviews, eq(users.id, interviews.userId));
+    
+    if (conditions.length > 0) {
+      query = query.where(and(...conditions)) as any;
+    }
+    
+    // Apply limit after all filters
+    if (filters.limit) {
+      query = query.limit(filters.limit) as any;
+    }
+    
+    const results = await query;
+    
+    // No need for post-query filtering - profile is guaranteed by innerJoin
+    return results.map((r) => ({
+      user: r.user,
+      profile: r.profile,
+      interview: r.interview,
+    }));
   }
   
   // ============================================

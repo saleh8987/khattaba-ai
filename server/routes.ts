@@ -724,6 +724,80 @@ routes.patch("/api/profiles/:userId", isAuthenticated, async (req, res) => {
 // Match Endpoints
 // ============================================
 
+// Generate AI matches for user
+routes.post("/api/matches/generate", isAuthenticated, async (req, res) => {
+  try {
+    const sessionUser = req.user as any;
+    const userId = sessionUser.claims.sub;
+    
+    const user = await storage.getUser(userId);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+    
+    if (!user.profileCompleted || !user.interviewCompleted) {
+      return res.status(400).json({ 
+        message: "Profile and interview must be completed before generating matches" 
+      });
+    }
+    
+    // Check if user already has matches (prevent duplicates)
+    const existingMatches = await storage.getMatches(userId);
+    if (existingMatches.length > 0) {
+      return res.json({
+        success: true,
+        message: "Matches already generated. Refresh to see updated matches.",
+        matchesGenerated: existingMatches.length,
+      });
+    }
+    
+    // Import matching service
+    const { generateMatches, saveMatches } = await import("./services/matching");
+    
+    // Generate matches using AI
+    const matchCandidates = await generateMatches(userId, 10);
+    
+    if (matchCandidates.length === 0) {
+      return res.json({
+        success: true,
+        message: "No suitable matches found at this time",
+        matchesGenerated: 0,
+      });
+    }
+    
+    // Save matches to database
+    await saveMatches(userId, matchCandidates);
+    
+    // Send N8N notification
+    try {
+      await sendToN8N({
+        event: "match_created",
+        timestamp: new Date().toISOString(),
+        userId,
+        data: {
+          matchesGenerated: matchCandidates.length,
+          topScore: matchCandidates[0].compatibility,
+        },
+      });
+    } catch (n8nError) {
+      console.error("[N8N] Failed to notify match generation:", n8nError);
+      // Continue even if n8n fails
+    }
+    
+    res.json({
+      success: true,
+      message: "Matches generated successfully",
+      matchesGenerated: matchCandidates.length,
+    });
+  } catch (error: any) {
+    console.error("Error generating matches:", error);
+    res.status(500).json({ 
+      message: "Failed to generate matches",
+      error: error.message 
+    });
+  }
+});
+
 routes.get("/api/matches", isAuthenticated, async (req, res) => {
   try {
     const sessionUser = req.user as any;
