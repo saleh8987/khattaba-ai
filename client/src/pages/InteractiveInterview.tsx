@@ -21,6 +21,7 @@ import {
   Edit
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { queryClient } from "@/lib/queryClient";
 
 interface ConversationItem {
   question: string;
@@ -416,15 +417,19 @@ export default function InteractiveInterview() {
         throw new Error("Failed to save interview");
       }
 
+      // Update user cache to reflect interview completion
+      await queryClient.invalidateQueries({ queryKey: ["/api/user"] });
+      await queryClient.refetchQueries({ queryKey: ["/api/user"] });
+
       toast({
         title: "تم حفظ المقابلة",
         description: "سيتم تحليل إجاباتك وإرسالها للمعالجة",
       });
 
-      // Redirect to dashboard
+      // Redirect to dashboard after cache update
       setTimeout(() => {
         setLocation("/dashboard");
-      }, 2000);
+      }, 1500);
 
     } catch (error) {
       console.error("Failed to save interview:", error);
