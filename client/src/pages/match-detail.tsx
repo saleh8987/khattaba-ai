@@ -5,7 +5,10 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { ArrowRight, Heart, Lock, MapPin, Briefcase, GraduationCap, Sparkles, Phone, Mail, MessageCircle, Shield, Check } from "lucide-react";
+import { ArrowRight, Heart, Lock, MapPin, Briefcase, GraduationCap, Sparkles, Phone, Mail, MessageCircle, Shield, Check, Loader2 } from "lucide-react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 // Mock match detail
 const mockMatch = {
@@ -32,8 +35,45 @@ const mockMatch = {
 export default function MatchDetail() {
   const [, params] = useRoute("/match/:id");
   const [, setLocation] = useLocation();
+  const { toast } = useToast();
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [isUnlocked, setIsUnlocked] = useState(false);
+  
+  const matchId = params?.id ? parseInt(params.id) : null;
+  
+  const { data: match, isLoading } = useQuery<any>({
+    queryKey: ['/api/matches', matchId],
+    enabled: !!matchId,
+  });
+
+  const freezeMutation = useMutation({
+    mutationFn: async (status: string) => {
+      return apiRequest("PATCH", `/api/matches/${matchId}`, { status });
+    },
+    onSuccess: (updatedMatch: any) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/matches', matchId] });
+      queryClient.invalidateQueries({ queryKey: ['/api/matches'] });
+      
+      toast({
+        title: updatedMatch.status === 'frozen' ? "تم تجميد التطابق" : "تم إلغاء التجميد",
+        description: updatedMatch.status === 'frozen' 
+          ? "يمكنك العودة لهذا التطابق لاحقاً" 
+          : "تم إرجاع التطابق للقائمة النشطة",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "حدث خطأ",
+        description: error.message || "فشل تحديث التطابق",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleFreeze = () => {
+    const newStatus = match?.status === 'frozen' ? 'pending' : 'frozen';
+    freezeMutation.mutate(newStatus);
+  };
 
   const handleUnlock = () => {
     // Simulate successful payment
@@ -42,6 +82,27 @@ export default function MatchDetail() {
       setShowPaymentModal(false);
     }, 1500);
   };
+  
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Loader2 className="w-12 h-12 animate-spin text-primary" />
+      </div>
+    );
+  }
+  
+  if (!match) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center">
+          <h2 className="text-2xl font-bold mb-2">التطابق غير موجود</h2>
+          <Button onClick={() => setLocation("/dashboard")}>العودة للرئيسية</Button>
+        </div>
+      </div>
+    );
+  }
+  
+  const isFrozen = match.status === 'frozen';
 
   return (
     <div className="min-h-screen bg-background">
@@ -301,9 +362,20 @@ export default function MatchDetail() {
             variant="outline" 
             size="lg" 
             className="sm:w-auto text-lg min-h-12"
+            onClick={handleFreeze}
+            disabled={freezeMutation.isPending}
             data-testid="button-freeze"
           >
-            تجميد التطابق
+            {freezeMutation.isPending ? (
+              <>
+                <Loader2 className="w-5 h-5 ml-2 animate-spin" />
+                جاري التحديث...
+              </>
+            ) : isFrozen ? (
+              "إلغاء التجميد"
+            ) : (
+              "تجميد التطابق"
+            )}
           </Button>
         </div>
       </div>
