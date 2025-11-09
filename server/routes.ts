@@ -1265,3 +1265,57 @@ routes.patch("/api/preferences/:userId", isAuthenticated, async (req, res) => {
     res.status(500).json({ message: "Internal server error" });
   }
 });
+
+// ============================================
+// AI Chat Assistant Endpoint
+// ============================================
+
+routes.post("/api/chat", isAuthenticated, async (req, res) => {
+  try {
+    const { getAssistantChatCompletion } = await import("./services/openai");
+    const { messages } = req.body;
+    
+    if (!Array.isArray(messages)) {
+      return res.status(400).json({ message: "Messages must be an array" });
+    }
+    
+    // Validate each message to prevent prompt injection
+    for (const msg of messages) {
+      if (!msg || typeof msg !== 'object') {
+        return res.status(400).json({ message: "Invalid message format" });
+      }
+      
+      // Only allow 'user' and 'assistant' roles
+      if (msg.role !== 'user' && msg.role !== 'assistant') {
+        return res.status(400).json({ message: "Invalid message role. Only 'user' and 'assistant' are allowed" });
+      }
+      
+      // Validate content is a non-empty string
+      if (typeof msg.content !== 'string' || msg.content.trim().length === 0) {
+        return res.status(400).json({ message: "Message content must be a non-empty string" });
+      }
+      
+      // Limit message length to prevent abuse
+      if (msg.content.length > 5000) {
+        return res.status(400).json({ message: "Message content too long (max 5000 characters)" });
+      }
+    }
+    
+    // Limit total conversation size
+    if (messages.length > 100) {
+      return res.status(400).json({ message: "Too many messages in conversation (max 100)" });
+    }
+    
+    const aiResponse = await getAssistantChatCompletion(messages);
+    res.json({ response: aiResponse });
+  } catch (error: any) {
+    console.error("Error getting AI assistant response:", error);
+    
+    // Handle missing API key gracefully
+    if (error.message?.includes("API key")) {
+      return res.status(503).json({ message: "AI service temporarily unavailable" });
+    }
+    
+    res.status(500).json({ message: "Failed to get AI assistant response" });
+  }
+});

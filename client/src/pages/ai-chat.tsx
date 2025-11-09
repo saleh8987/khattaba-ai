@@ -21,11 +21,11 @@ export default function AIChat() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   
-  // Require full onboarding to access AI chat
+  // Require auth and profile to access AI chat (interview not required)
   const { isLoading: guardLoading, canAccess } = useOnboardingGuard({
     requireAuth: true,
     requireProfile: true,
-    requireInterview: true
+    requireInterview: false
   });
   
   const [messages, setMessages] = useState<Message[]>([
@@ -39,6 +39,13 @@ export default function AIChat() {
   const [isLoading, setIsLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  // Auto scroll to bottom - must be before early returns
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [messages]);
+
   if (guardLoading || !canAccess) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -48,13 +55,6 @@ export default function AIChat() {
       </div>
     );
   }
-
-  useEffect(() => {
-    // Auto scroll to bottom
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
-  }, [messages]);
 
   const handleSend = async () => {
     if (!input.trim() || isLoading) return;
@@ -70,13 +70,29 @@ export default function AIChat() {
     setIsLoading(true);
 
     try {
-      // TODO: Integrate with OpenAI API
-      // For now, mock response
-      await new Promise(resolve => setTimeout(resolve, 1500));
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        credentials: "include",
+        body: JSON.stringify({
+          messages: [...messages, userMessage].map(m => ({
+            role: m.role,
+            content: m.content,
+          })),
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error("فشل الحصول على استجابة من الخطّاب الذكي");
+      }
+
+      const data = await response.json();
       
       const aiResponse: Message = {
         role: "assistant",
-        content: "شكراً لسؤالك! حالياً نظام الدردشة قيد التطوير. يمكنك استكشاف التطابقات المتاحة لك في لوحة التحكم، أو إكمال المقابلة الذكية للحصول على تطابقات أدق.",
+        content: data.response,
         timestamp: new Date()
       };
 

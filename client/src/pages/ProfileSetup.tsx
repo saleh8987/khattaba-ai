@@ -101,13 +101,27 @@ export default function ProfileSetup() {
   });
 
   const onSubmit = (data: ClientProfile) => {
-    // Clean up ALL empty fields (empty strings, undefined, null)
+    // Required fields that must always be included in the payload
+    const requiredFields = new Set([
+      'age', 'city', 'nationality', 'maritalStatus',
+      'educationLevel', 'occupation',
+      'religiosity', 'prayer', 'smoking'
+    ]);
+    
+    // Clean up empty optional fields
     const cleanedData: any = {};
     
     Object.keys(data).forEach((key) => {
       const value = (data as any)[key];
       
-      // Skip empty strings, undefined, null
+      // Always include required fields with their actual values (including undefined)
+      // This ensures they're present in the payload for server-side validation
+      if (requiredFields.has(key)) {
+        cleanedData[key] = value;
+        return;
+      }
+      
+      // Skip empty strings, undefined, null for optional fields
       if (value === "" || value === undefined || value === null) {
         return;
       }

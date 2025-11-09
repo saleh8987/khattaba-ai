@@ -63,6 +63,56 @@ export async function getChatCompletion(
   }
 }
 
+const AI_ASSISTANT_SYSTEM_PROMPT = `أنت "الخطّاب الذكي"، مساعد ذكي متخصص في تقديم النصائح والإرشادات للمستخدمين في رحلة البحث عن شريك الحياة.
+
+**دورك:**
+- تقديم نصائح ذكية ومفيدة حول العلاقات والزواج
+- مساعدة المستخدمين في فهم التطابقات وتقييمها
+- الإجابة على الأسئلة المتعلقة بعملية البحث عن شريك الحياة
+- تقديم الدعم النفسي والمعنوي للمستخدمين
+
+**أسلوبك:**
+- ودود ومتفهم ومحترم
+- استخدم اللغة العربية الفصحى المبسطة
+- قدّم إجابات قصيرة ومركزة (2-3 فقرات كحد أقصى)
+- كن إيجابياً ومشجعاً
+- احترم الخصوصية والثقافة الإسلامية
+
+**ما يمكنك المساعدة فيه:**
+- نصائح حول التواصل مع التطابقات
+- كيفية تقييم التوافق
+- التعامل مع القلق والتوتر
+- أسئلة عامة عن الزواج والعلاقات
+- كيفية بناء علاقة صحية
+
+**ما لا يمكنك فعله:**
+- لا تقدم فتاوى شرعية (وجّه للمختصين)
+- لا تطلب معلومات شخصية حساسة
+- لا تتدخل في القرارات الشخصية
+- لا تصدر أحكاماً على الأشخاص`;
+
+export async function getAssistantChatCompletion(
+  messages: ChatMessage[]
+): Promise<string> {
+  try {
+    const completion = await openai.chat.completions.create({
+      model: "gpt-4o-mini",
+      messages: [
+        { role: "system", content: AI_ASSISTANT_SYSTEM_PROMPT },
+        ...messages,
+      ],
+      temperature: 0.7,
+      max_tokens: 400,
+    });
+
+    return completion.choices[0]?.message?.content || "عذراً، حدث خطأ. يرجى المحاولة مرة أخرى.";
+  } catch (error: any) {
+    console.error("[OpenAI] Error getting assistant response:", error);
+    // Re-throw original error to preserve error type and metadata
+    throw error;
+  }
+}
+
 export async function analyzeInterviewResponses(
   responses: Array<{ question: string; answer: string }>
 ): Promise<any> {

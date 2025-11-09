@@ -10,28 +10,6 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 
-// Mock match detail
-const mockMatch = {
-  id: 1,
-  name: "سارة أحمد",
-  age: 27,
-  city: "الرياض",
-  occupation: "معلمة",
-  education: "بكالوريوس تربية",
-  height: 165,
-  nationality: "سعودية",
-  maritalStatus: "عزباء",
-  compatibilityScore: 92,
-  aiInsight: "توافق عالي في الأولويات والقيم المشتركة",
-  aiReasoning: "تطابق ممتاز في القيم الدينية والحياتية. كلاكما يبحث عن شريك ملتزم وطموح مع رغبة في بناء أسرة مستقرة. تتشاركان الاهتمامات نفسها وتقدران أهمية العائلة والالتزام الديني",
-  bio: "معلمة ملتزمة، أحب القراءة والسفر، أبحث عن شريك حياة متدين ومثقف لبناء أسرة سعيدة",
-  interests: ["القراءة", "السفر", "الطبخ", "التطوع"],
-  values: ["الدين", "العائلة", "الأمانة", "التعليم"],
-  contactUnlocked: false,
-  phone: "+966501234567",
-  email: "sara@example.com"
-};
-
 export default function MatchDetail() {
   const [, params] = useRoute("/match/:id");
   const [, setLocation] = useLocation();
@@ -123,7 +101,7 @@ export default function MatchDetail() {
             <div className="flex items-center justify-between flex-wrap gap-4">
               <div className="flex items-center gap-4">
                 <div className="w-20 h-20 rounded-full bg-primary text-primary-foreground flex items-center justify-center">
-                  <span className="text-3xl font-bold">{mockMatch.compatibilityScore}%</span>
+                  <span className="text-3xl font-bold">{match.compatibilityScore}%</span>
                 </div>
                 <div>
                   <h2 className="text-2xl font-bold mb-1">نسبة توافق عالية!</h2>
@@ -144,18 +122,18 @@ export default function MatchDetail() {
             <div className="flex items-start gap-4">
               <Avatar className="w-24 h-24">
                 <AvatarFallback className="bg-primary/10 text-primary text-4xl">
-                  {mockMatch.name.charAt(0)}
+                  {match.name.charAt(0)}
                 </AvatarFallback>
               </Avatar>
               
               <div className="flex-1">
-                <h1 className="text-3xl font-bold mb-2">{mockMatch.name}</h1>
+                <h1 className="text-3xl font-bold mb-2">{match.name}</h1>
                 <div className="flex flex-wrap gap-3 text-muted-foreground">
-                  <span>{mockMatch.age} سنة</span>
+                  <span>{match.age} سنة</span>
                   <span>•</span>
-                  <span>{mockMatch.city}</span>
+                  <span>{match.city}</span>
                   <span>•</span>
-                  <span>{mockMatch.nationality}</span>
+                  <span>{match.nationality}</span>
                 </div>
               </div>
             </div>
@@ -170,7 +148,7 @@ export default function MatchDetail() {
                   <Briefcase className="w-5 h-5 text-muted-foreground" />
                   <div>
                     <p className="text-sm text-muted-foreground">المهنة</p>
-                    <p className="font-medium">{mockMatch.occupation}</p>
+                    <p className="font-medium">{match.occupation}</p>
                   </div>
                 </div>
                 
@@ -178,7 +156,7 @@ export default function MatchDetail() {
                   <GraduationCap className="w-5 h-5 text-muted-foreground" />
                   <div>
                     <p className="text-sm text-muted-foreground">التعليم</p>
-                    <p className="font-medium">{mockMatch.education}</p>
+                    <p className="font-medium">{match.education}</p>
                   </div>
                 </div>
                 
@@ -186,7 +164,7 @@ export default function MatchDetail() {
                   <MapPin className="w-5 h-5 text-muted-foreground" />
                   <div>
                     <p className="text-sm text-muted-foreground">الموقع</p>
-                    <p className="font-medium">{mockMatch.city}</p>
+                    <p className="font-medium">{match.city}</p>
                   </div>
                 </div>
                 
@@ -194,7 +172,7 @@ export default function MatchDetail() {
                   <Heart className="w-5 h-5 text-muted-foreground" />
                   <div>
                     <p className="text-sm text-muted-foreground">الحالة الاجتماعية</p>
-                    <p className="font-medium">{mockMatch.maritalStatus}</p>
+                    <p className="font-medium">{match.maritalStatus}</p>
                   </div>
                 </div>
               </div>
@@ -207,7 +185,7 @@ export default function MatchDetail() {
                 <div>
                   <h3 className="text-lg font-semibold mb-2">لماذا هذا التطابق؟</h3>
                   <p className="text-muted-foreground leading-relaxed">
-                    {mockMatch.aiReasoning}
+                    {match.aiReasoning}
                   </p>
                 </div>
               </div>
@@ -216,14 +194,14 @@ export default function MatchDetail() {
             {/* Bio */}
             <div>
               <h3 className="text-lg font-semibold mb-3">نبذة تعريفية</h3>
-              <p className="text-muted-foreground leading-relaxed">{mockMatch.bio}</p>
+              <p className="text-muted-foreground leading-relaxed">{match.bio}</p>
             </div>
 
             {/* Interests */}
             <div>
               <h3 className="text-lg font-semibold mb-3">الاهتمامات</h3>
               <div className="flex flex-wrap gap-2">
-                {mockMatch.interests.map((interest, index) => (
+                {match.interests?.map((interest: string, index: number) => (
                   <Badge key={index} variant="secondary" className="px-4 py-2">
                     {interest}
                   </Badge>
@@ -235,7 +213,7 @@ export default function MatchDetail() {
             <div>
               <h3 className="text-lg font-semibold mb-3">القيم المشتركة</h3>
               <div className="flex flex-wrap gap-2">
-                {mockMatch.values.map((value, index) => (
+                {match.values?.map((value: string, index: number) => (
                   <Badge key={index} className="bg-primary/10 text-primary px-4 py-2 hover:bg-primary/20">
                     <Check className="w-4 h-4 ml-1" />
                     {value}
@@ -258,7 +236,7 @@ export default function MatchDetail() {
                   <Phone className="w-5 h-5 text-primary" />
                   <div>
                     <p className="text-sm text-muted-foreground">رقم الهاتف</p>
-                    <p className="font-medium text-lg" dir="ltr">{mockMatch.phone}</p>
+                    <p className="font-medium text-lg" dir="ltr">{match.phone}</p>
                   </div>
                 </div>
                 
@@ -266,7 +244,7 @@ export default function MatchDetail() {
                   <Mail className="w-5 h-5 text-primary" />
                   <div>
                     <p className="text-sm text-muted-foreground">البريد الإلكتروني</p>
-                    <p className="font-medium" dir="ltr">{mockMatch.email}</p>
+                    <p className="font-medium" dir="ltr">{match.email}</p>
                   </div>
                 </div>
                 

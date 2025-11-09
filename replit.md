@@ -108,6 +108,13 @@ The database follows a normalized relational model with the following core entit
   - OpenAI Whisper transcribes audio to text with manual editing capability
   - No expensive avatar service needed - users record themselves
   - Full n8n integration for enhanced analysis and notifications
+- **AI Chat Assistant (✅ IMPLEMENTED)** - "الخطّاب الذكي" support system:
+  - Dedicated AI assistant for user support and guidance (POST /api/chat)
+  - Specialized Arabic system prompt for matchmaking advice
+  - Helps users with communication tips, compatibility evaluation, and relationship guidance
+  - Available to all users after profile completion (interview not required)
+  - Security: Server-side validation prevents prompt injection (only user/assistant roles allowed, max 100 messages, max 5000 chars/message)
+  - Graceful error handling for API key issues (503 responses)
 - LangChain and vector databases (Pinecone or Supabase Vector) planned for semantic profile matching
 
 **Payment Processing:**
