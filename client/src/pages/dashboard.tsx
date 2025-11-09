@@ -5,61 +5,47 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Heart, X, Sparkles, MapPin, Briefcase, GraduationCap, User, MessageCircle, Lock } from "lucide-react";
+import { Heart, Sparkles, MapPin, Briefcase, GraduationCap, User, MessageCircle, Lock, Loader2 } from "lucide-react";
 import { useOnboardingGuard } from "@/hooks/use-onboarding";
-
-// Mock match data
-const mockMatches = [
-  {
-    id: 1,
-    name: "سارة أحمد",
-    age: 27,
-    city: "الرياض",
-    occupation: "معلمة",
-    education: "بكالوريوس تربية",
-    compatibilityScore: 92,
-    aiInsight: "توافق عالي في الأولويات والقيم المشتركة",
-    aiReasoning: "تطابق ممتاز في القيم الدينية والحياتية. كلاكما يبحث عن شريك ملتزم وطموح مع رغبة في بناء أسرة مستقرة",
-    status: "pending" as const,
-    contactUnlocked: false
-  },
-  {
-    id: 2,
-    name: "نورة محمد",
-    age: 25,
-    city: "جدة",
-    occupation: "مهندسة",
-    education: "ماجستير هندسة",
-    compatibilityScore: 88,
-    aiInsight: "شخصيات متكاملة مع اهتمامات مشتركة",
-    aiReasoning: "تشابه كبير في الاهتمامات والأهداف المهنية، مع قيم عائلية متوافقة وطموحات مشتركة",
-    status: "pending" as const,
-    contactUnlocked: false
-  },
-  {
-    id: 3,
-    name: "منى خالد",
-    age: 29,
-    city: "الدمام",
-    occupation: "طبيبة",
-    education: "بكالوريوس طب",
-    compatibilityScore: 85,
-    aiInsight: "توازن جيد بين القيم والطموحات",
-    aiReasoning: "تطابق في الرغبة ببناء أسرة متوازنة مع احترام الطموحات المهنية لكلا الطرفين",
-    status: "pending" as const,
-    contactUnlocked: false
-  }
-];
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 export default function Dashboard() {
   const [activeTab, setActiveTab] = useState("new");
-  const { isLoading, user, canAccess } = useOnboardingGuard({
+  const { toast } = useToast();
+  const { isLoading: authLoading, user, canAccess } = useOnboardingGuard({
     requireAuth: true,
     requireProfile: true,
     requireInterview: true
   });
 
-  if (isLoading || !canAccess) {
+  const { data: matches = [], isLoading: matchesLoading } = useQuery<any[]>({
+    queryKey: ['/api/matches'],
+    enabled: !!user?.id && canAccess,
+  });
+
+  const generateMatchesMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest("POST", "/api/matches/generate", {});
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/matches'] });
+      toast({
+        title: "تم توليد التطابقات بنجاح",
+        description: "تم إيجاد تطابقات جديدة لك",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "حدث خطأ",
+        description: error.message || "فشل توليد التطابقات",
+        variant: "destructive",
+      });
+    },
+  });
+
+  if (authLoading || !canAccess) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center space-y-4">
@@ -68,6 +54,10 @@ export default function Dashboard() {
       </div>
     );
   }
+
+  const pendingMatches = matches.filter(m => m.status === 'pending');
+  const activeMatches = matches.filter(m => m.status === 'accepted');
+  const frozenMatches = matches.filter(m => m.status === 'frozen');
 
   return (
     <div className="min-h-screen bg-background">
@@ -104,7 +94,9 @@ export default function Dashboard() {
                 مرحباً بك، {user?.firstName} 👋
               </h2>
               <p className="text-lg text-muted-foreground">
-                لديك {mockMatches.length} تطابقات جديدة بانتظارك
+                {matchesLoading ? "جاري التحميل..." : 
+                 matches.length === 0 ? "لا توجد تطابقات بعد" :
+                 `لديك ${pendingMatches.length} تطابقات جديدة بانتظارك`}
               </p>
             </div>
             
@@ -115,7 +107,7 @@ export default function Dashboard() {
                     <Heart className="w-6 h-6 text-primary" fill="currentColor" />
                   </div>
                   <div>
-                    <p className="text-2xl font-bold">{mockMatches.length}</p>
+                    <p className="text-2xl font-bold">{matchesLoading ? "..." : pendingMatches.length}</p>
                     <p className="text-sm text-muted-foreground">تطابقات جديدة</p>
                   </div>
                 </div>
@@ -136,98 +128,202 @@ export default function Dashboard() {
 
       {/* Matches Section */}
       <section className="container max-w-7xl mx-auto px-4 py-8">
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className="grid grid-cols-3 max-w-md mx-auto" data-testid="tabs-matches">
-            <TabsTrigger value="new">جديدة</TabsTrigger>
-            <TabsTrigger value="active">نشطة</TabsTrigger>
-            <TabsTrigger value="frozen">مجمدة</TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="new" className="space-y-6">
-            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {mockMatches.map((match) => (
-                <Card key={match.id} className="overflow-hidden hover-elevate" data-testid={`card-match-${match.id}`}>
-                  <CardHeader className="relative pb-4">
-                    <Badge className="absolute top-4 left-4 bg-primary/90 text-primary-foreground px-3 py-1">
-                      {match.compatibilityScore}% توافق
-                    </Badge>
-                    
-                    <div className="flex items-center gap-3 mt-8">
-                      <Avatar className="w-16 h-16">
-                        <AvatarFallback className="bg-primary/10 text-primary text-2xl">
-                          {match.name.charAt(0)}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div className="flex-1">
-                        <h3 className="text-xl font-semibold">{match.name}</h3>
-                        <p className="text-muted-foreground">{match.age} سنة</p>
-                      </div>
-                    </div>
-                  </CardHeader>
-
-                  <CardContent className="space-y-4">
-                    <div className="grid grid-cols-2 gap-3 text-sm">
-                      <div className="flex items-center gap-2">
-                        <MapPin className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-                        <span className="truncate">{match.city}</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Briefcase className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-                        <span className="truncate">{match.occupation}</span>
-                      </div>
-                      <div className="flex items-center gap-2 col-span-2">
-                        <GraduationCap className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-                        <span className="truncate">{match.education}</span>
-                      </div>
-                    </div>
-
-                    <div className="bg-accent/50 rounded-md p-3">
-                      <div className="flex items-start gap-2 mb-2">
-                        <Sparkles className="w-4 h-4 text-primary flex-shrink-0 mt-0.5" />
-                        <p className="text-sm font-medium">رؤية الذكاء الاصطناعي:</p>
-                      </div>
-                      <p className="text-sm text-muted-foreground leading-relaxed">
-                        {match.aiInsight}
-                      </p>
-                    </div>
-                  </CardContent>
-
-                  <CardFooter className="flex gap-3">
-                    <Link href={`/match/${match.id}`} className="flex-1">
-                      <Button className="w-full" data-testid={`button-view-match-${match.id}`}>
-                        عرض التفاصيل
-                      </Button>
-                    </Link>
-                  </CardFooter>
-                </Card>
-              ))}
+        {matchesLoading ? (
+          <div className="text-center py-16">
+            <Loader2 className="w-12 h-12 animate-spin mx-auto mb-4 text-primary" />
+            <p className="text-muted-foreground">جاري تحميل التطابقات...</p>
+          </div>
+        ) : matches.length === 0 ? (
+          <div className="text-center py-16">
+            <div className="w-20 h-20 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-4">
+              <Sparkles className="w-10 h-10 text-primary" />
             </div>
-          </TabsContent>
-
-          <TabsContent value="active">
-            <div className="text-center py-16">
-              <div className="w-20 h-20 rounded-full bg-muted flex items-center justify-center mx-auto mb-4">
-                <Heart className="w-10 h-10 text-muted-foreground" />
-              </div>
-              <h3 className="text-xl font-semibold mb-2">لا توجد محادثات نشطة</h3>
-              <p className="text-muted-foreground">
-                ابدأ بالتواصل مع التطابقات الجديدة
-              </p>
+            <h3 className="text-2xl font-semibold mb-2">ابدأ رحلة البحث</h3>
+            <p className="text-muted-foreground mb-6">
+              استخدم الذكاء الاصطناعي لإيجاد أفضل التطابقات المناسبة لك
+            </p>
+            <Button 
+              size="lg" 
+              onClick={() => generateMatchesMutation.mutate()}
+              disabled={generateMatchesMutation.isPending}
+              className="gap-2"
+              data-testid="button-generate-matches"
+            >
+              {generateMatchesMutation.isPending ? (
+                <>
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                  جاري البحث...
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-5 h-5" />
+                  ابحث عن التطابقات الآن
+                </>
+              )}
+            </Button>
+          </div>
+        ) : (
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+            <div className="flex items-center justify-between">
+              <TabsList className="grid grid-cols-3 max-w-md" data-testid="tabs-matches">
+                <TabsTrigger value="new">جديدة ({pendingMatches.length})</TabsTrigger>
+                <TabsTrigger value="active">نشطة ({activeMatches.length})</TabsTrigger>
+                <TabsTrigger value="frozen">مجمدة ({frozenMatches.length})</TabsTrigger>
+              </TabsList>
+              
+              <Button 
+                variant="outline"
+                onClick={() => generateMatchesMutation.mutate()}
+                disabled={generateMatchesMutation.isPending}
+                className="gap-2"
+                data-testid="button-refresh-matches"
+              >
+                {generateMatchesMutation.isPending ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    جاري التحديث...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4" />
+                    تحديث التطابقات
+                  </>
+                )}
+              </Button>
             </div>
-          </TabsContent>
 
-          <TabsContent value="frozen">
-            <div className="text-center py-16">
-              <div className="w-20 h-20 rounded-full bg-muted flex items-center justify-center mx-auto mb-4">
-                <Lock className="w-10 h-10 text-muted-foreground" />
-              </div>
-              <h3 className="text-xl font-semibold mb-2">لا توجد تطابقات مجمدة</h3>
-              <p className="text-muted-foreground">
-                يمكنك تجميد التطابقات للعودة إليها لاحقاً
-              </p>
-            </div>
-          </TabsContent>
-        </Tabs>
+            <TabsContent value="new" className="space-y-6">
+              {pendingMatches.length === 0 ? (
+                <div className="text-center py-16">
+                  <div className="w-20 h-20 rounded-full bg-muted flex items-center justify-center mx-auto mb-4">
+                    <Heart className="w-10 h-10 text-muted-foreground" />
+                  </div>
+                  <h3 className="text-xl font-semibold mb-2">لا توجد تطابقات جديدة</h3>
+                  <p className="text-muted-foreground">جرب تحديث التطابقات لإيجاد المزيد</p>
+                </div>
+              ) : (
+                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {pendingMatches.map((match: any) => (
+                    <Card key={match.id} className="overflow-hidden hover-elevate" data-testid={`card-match-${match.id}`}>
+                      <CardHeader className="relative pb-4">
+                        <Badge className="absolute top-4 left-4 bg-primary/90 text-primary-foreground px-3 py-1">
+                          {Math.round(match.compatibilityScore)}% توافق
+                        </Badge>
+                        
+                        <div className="flex items-center gap-3 mt-8">
+                          <Avatar className="w-16 h-16">
+                            <AvatarFallback className="bg-primary/10 text-primary text-2xl">
+                              {match.matchedUserName?.charAt(0) || "؟"}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className="flex-1">
+                            <h3 className="text-xl font-semibold">{match.matchedUserName || "مستخدم"}</h3>
+                            <p className="text-muted-foreground">{match.matchedUserAge || "؟"} سنة</p>
+                          </div>
+                        </div>
+                      </CardHeader>
+
+                      <CardContent className="space-y-4">
+                        <div className="grid grid-cols-2 gap-3 text-sm">
+                          {match.matchedUserCity && (
+                            <div className="flex items-center gap-2">
+                              <MapPin className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+                              <span className="truncate">{match.matchedUserCity}</span>
+                            </div>
+                          )}
+                          {match.matchedUserOccupation && (
+                            <div className="flex items-center gap-2">
+                              <Briefcase className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+                              <span className="truncate">{match.matchedUserOccupation}</span>
+                            </div>
+                          )}
+                          {match.matchedUserEducation && (
+                            <div className="flex items-center gap-2 col-span-2">
+                              <GraduationCap className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+                              <span className="truncate">{match.matchedUserEducation}</span>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="bg-accent/50 rounded-md p-3">
+                          <div className="flex items-start gap-2 mb-2">
+                            <Sparkles className="w-4 h-4 text-primary flex-shrink-0 mt-0.5" />
+                            <p className="text-sm font-medium">رؤية الذكاء الاصطناعي:</p>
+                          </div>
+                          <p className="text-sm text-muted-foreground leading-relaxed">
+                            {match.aiInsight || "تطابق جيد بناءً على التحليل الذكي"}
+                          </p>
+                        </div>
+                      </CardContent>
+
+                      <CardFooter className="flex gap-3">
+                        <Link href={`/match/${match.id}`} className="flex-1">
+                          <Button className="w-full" data-testid={`button-view-match-${match.id}`}>
+                            عرض التفاصيل
+                          </Button>
+                        </Link>
+                      </CardFooter>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </TabsContent>
+
+            <TabsContent value="active">
+              {activeMatches.length === 0 ? (
+                <div className="text-center py-16">
+                  <div className="w-20 h-20 rounded-full bg-muted flex items-center justify-center mx-auto mb-4">
+                    <Heart className="w-10 h-10 text-muted-foreground" />
+                  </div>
+                  <h3 className="text-xl font-semibold mb-2">لا توجد محادثات نشطة</h3>
+                  <p className="text-muted-foreground">
+                    ابدأ بالتواصل مع التطابقات الجديدة
+                  </p>
+                </div>
+              ) : (
+                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {activeMatches.map((match: any) => (
+                    <Card key={match.id} className="overflow-hidden hover-elevate">
+                      <CardHeader>
+                        <Badge className="w-fit bg-green-500/90 text-white">نشط</Badge>
+                      </CardHeader>
+                      <CardContent>
+                        <p className="text-sm text-muted-foreground">محادثة نشطة</p>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </TabsContent>
+
+            <TabsContent value="frozen">
+              {frozenMatches.length === 0 ? (
+                <div className="text-center py-16">
+                  <div className="w-20 h-20 rounded-full bg-muted flex items-center justify-center mx-auto mb-4">
+                    <Lock className="w-10 h-10 text-muted-foreground" />
+                  </div>
+                  <h3 className="text-xl font-semibold mb-2">لا توجد تطابقات مجمدة</h3>
+                  <p className="text-muted-foreground">
+                    يمكنك تجميد التطابقات للعودة إليها لاحقاً
+                  </p>
+                </div>
+              ) : (
+                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {frozenMatches.map((match: any) => (
+                    <Card key={match.id} className="overflow-hidden">
+                      <CardHeader>
+                        <Badge className="w-fit bg-gray-500/90 text-white">مجمد</Badge>
+                      </CardHeader>
+                      <CardContent>
+                        <p className="text-sm text-muted-foreground">تطابق مجمد</p>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </TabsContent>
+          </Tabs>
+        )}
       </section>
     </div>
   );
