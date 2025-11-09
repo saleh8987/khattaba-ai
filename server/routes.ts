@@ -429,15 +429,9 @@ routes.post("/api/voice-interview/tts", isAuthenticated, async (req, res) => {
 // Convert speech to text using OpenAI Whisper
 routes.post("/api/voice-interview/stt", isAuthenticated, async (req, res) => {
   try {
-    const { audioData } = req.body; // Base64 encoded audio
-
-    if (!audioData) {
-      return res.status(400).json({
-        success: false,
-        message: "Audio data is required"
-      });
-    }
-
+    // Note: Express should have multer or similar middleware for file upload
+    // For now, we'll handle the raw body and extract the audio file
+    
     const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
     
     if (!OPENAI_API_KEY) {
@@ -447,10 +441,35 @@ routes.post("/api/voice-interview/stt", isAuthenticated, async (req, res) => {
       });
     }
 
-    // Convert base64 to buffer
-    const audioBuffer = Buffer.from(audioData, 'base64');
+    // Get the uploaded file from multer (if configured) or parse FormData manually
+    // For simplicity, we'll assume the audio is in req.body for now
+    // In production, you'd use multer or busboy to handle multipart/form-data
     
-    // Create FormData with audio file
+    // Temporary: accept both FormData and JSON for backward compatibility
+    let audioBuffer: Buffer;
+    
+    if (req.is('multipart/form-data')) {
+      // Handle multipart form data (will need multer middleware)
+      // For now, return error asking to use JSON format
+      return res.status(400).json({
+        success: false,
+        message: "Multipart form data not yet supported. Please use JSON format with base64 audio."
+      });
+    } else {
+      // Handle JSON with base64 audio
+      const { audioData } = req.body;
+      
+      if (!audioData) {
+        return res.status(400).json({
+          success: false,
+          message: "Audio data is required"
+        });
+      }
+      
+      audioBuffer = Buffer.from(audioData, 'base64');
+    }
+    
+    // Create FormData with audio file for OpenAI
     const formData = new FormData();
     const blob = new Blob([audioBuffer], { type: 'audio/webm' });
     formData.append('file', blob, 'audio.webm');
