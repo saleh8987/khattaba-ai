@@ -668,21 +668,32 @@ routes.post("/api/profiles", isAuthenticated, async (req, res) => {
     const { clientProfileSchema } = await import("@shared/schema");
     const validated = clientProfileSchema.parse(req.body);
     
-    // Create profile
-    const profile = await storage.createProfile({
-      ...validated,
-      userId, // Server injects userId
-    });
+    // Check if profile already exists
+    const existingProfile = await storage.getProfile(userId);
+    
+    let profile;
+    if (existingProfile) {
+      // Update existing profile
+      profile = await storage.updateProfile(userId, validated);
+    } else {
+      // Create new profile
+      profile = await storage.createProfile({
+        ...validated,
+        userId, // Server injects userId
+      });
+    }
     
     // Update user profile completion status
     await storage.updateUser(userId, { profileCompleted: true });
     
-    // Send N8N webhook notification
-    await notifyProfileCompleted(userId, profile);
+    // Send N8N webhook notification (only for new profiles)
+    if (!existingProfile) {
+      await notifyProfileCompleted(userId, profile);
+    }
     
-    res.status(201).json(profile);
+    res.status(existingProfile ? 200 : 201).json(profile);
   } catch (error: any) {
-    console.error("Error creating profile:", error);
+    console.error("Error creating/updating profile:", error);
     if (error.name === "ZodError") {
       return res.status(400).json({ message: "Invalid profile data", errors: error.errors });
     }
