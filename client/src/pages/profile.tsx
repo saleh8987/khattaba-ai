@@ -26,7 +26,7 @@ export default function Profile() {
   const { user, isLoading: authLoading } = useAuth();
   const [, setLocation] = useLocation();
 
-  const { data: profile, isLoading: profileLoading } = useQuery({
+  const { data: profile, isLoading: profileLoading } = useQuery<any>({
     queryKey: ['/api/profiles', user?.id],
     enabled: !!user?.id
   });
@@ -147,12 +147,12 @@ export default function Profile() {
               </div>
             </div>
             
-            {profile?.phone && (
+            {user?.phone && (
               <div className="flex items-center gap-3">
                 <Phone className="w-5 h-5 text-muted-foreground" />
                 <div>
                   <p className="text-sm text-muted-foreground">رقم الهاتف</p>
-                  <p className="font-medium">{profile.phone}</p>
+                  <p className="font-medium">{user.phone}</p>
                 </div>
               </div>
             )}
@@ -217,10 +217,31 @@ export default function Profile() {
                 </div>
               )}
               
-              {profile.religiousCommitment && (
+              {profile.religiosity && (
                 <div>
                   <p className="text-sm text-muted-foreground mb-1">الالتزام الديني</p>
-                  <p className="font-medium">{profile.religiousCommitment}</p>
+                  <p className="font-medium">{profile.religiosity}</p>
+                </div>
+              )}
+              
+              {profile.smoking && (
+                <div>
+                  <p className="text-sm text-muted-foreground mb-1">التدخين</p>
+                  <p className="font-medium">{profile.smoking}</p>
+                </div>
+              )}
+              
+              {profile.prayer && (
+                <div>
+                  <p className="text-sm text-muted-foreground mb-1">الصلاة</p>
+                  <p className="font-medium">{profile.prayer}</p>
+                </div>
+              )}
+              
+              {profile.income && (
+                <div>
+                  <p className="text-sm text-muted-foreground mb-1">الدخل</p>
+                  <p className="font-medium">{profile.income}</p>
                 </div>
               )}
             </CardContent>
