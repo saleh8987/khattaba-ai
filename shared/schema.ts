@@ -79,12 +79,41 @@ export const profiles = pgTable("profiles", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
-// AI Interview responses
+// AI Interview responses (text-based)
 export const interviews = pgTable("interviews", {
   id: serial("id").primaryKey(),
   userId: varchar("user_id").references(() => users.id).notNull().unique(),
   responses: jsonb("responses").notNull(), // Array of {question, answer}
   aiAnalysis: jsonb("ai_analysis"), // AI-generated personality analysis
+  completedAt: timestamp("completed_at"),
+});
+
+// Voice Interview responses (with video recording)
+export const voiceInterviews = pgTable("voice_interviews", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").references(() => users.id).notNull().unique(),
+  
+  // Conversation data
+  questions: text("questions").array().notNull(), // Array of questions asked
+  answers: text("answers").array().notNull(), // Array of text answers (from STT)
+  conversationData: jsonb("conversation_data"), // Full conversation with timestamps
+  
+  // Media files
+  videoUrl: text("video_url"), // URL to uploaded video file
+  audioUrl: text("audio_url"), // URL to audio-only file (optional)
+  
+  // Processing status
+  status: text("status").notNull().default("in_progress"), // in_progress, completed, failed
+  transcriptionCompleted: boolean("transcription_completed").default(false),
+  
+  // AI Analysis
+  aiAnalysis: jsonb("ai_analysis"), // AI-generated personality analysis from voice/video
+  
+  // Metadata
+  duration: integer("duration"), // Total interview duration in seconds
+  questionCount: integer("question_count").default(0),
+  
+  createdAt: timestamp("created_at").defaultNow(),
   completedAt: timestamp("completed_at"),
 });
 
@@ -183,6 +212,7 @@ export const insertUserSchema = createInsertSchema(users).omit({ id: true, creat
 export const upsertUserSchema = createInsertSchema(users).omit({ createdAt: true, updatedAt: true });
 export const insertProfileSchema = createInsertSchema(profiles).omit({ id: true, updatedAt: true });
 export const insertInterviewSchema = createInsertSchema(interviews).omit({ id: true, completedAt: true });
+export const insertVoiceInterviewSchema = createInsertSchema(voiceInterviews).omit({ id: true, createdAt: true, completedAt: true });
 export const insertPreferencesSchema = createInsertSchema(preferences).omit({ id: true, updatedAt: true });
 export const insertMatchSchema = createInsertSchema(matches).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertPaymentSchema = createInsertSchema(payments).omit({ id: true, createdAt: true, completedAt: true });
@@ -192,6 +222,7 @@ export const insertMessageSchema = createInsertSchema(messages).omit({ id: true,
 // Client-side schemas (omit userId - server will inject it)
 export const clientProfileSchema = insertProfileSchema.omit({ userId: true });
 export const clientInterviewSchema = insertInterviewSchema.omit({ userId: true });
+export const clientVoiceInterviewSchema = insertVoiceInterviewSchema.omit({ userId: true });
 export const clientPreferencesSchema = insertPreferencesSchema.omit({ userId: true });
 export const clientMatchSchema = insertMatchSchema.omit({ userId: true });
 export const clientPaymentSchema = insertPaymentSchema.omit({ userId: true });
@@ -207,6 +238,9 @@ export type InsertProfile = z.infer<typeof insertProfileSchema>;
 
 export type Interview = typeof interviews.$inferSelect;
 export type InsertInterview = z.infer<typeof insertInterviewSchema>;
+
+export type VoiceInterview = typeof voiceInterviews.$inferSelect;
+export type InsertVoiceInterview = z.infer<typeof insertVoiceInterviewSchema>;
 
 export type Preferences = typeof preferences.$inferSelect;
 export type InsertPreferences = z.infer<typeof insertPreferencesSchema>;
