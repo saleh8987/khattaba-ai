@@ -53,13 +53,27 @@ function updateUserSession(
 async function upsertUser(
   claims: any,
 ) {
-  await storage.upsertUser({
-    id: claims["sub"],
+  console.log("[Auth] Upserting user with claims:", {
+    sub: claims["sub"],
     email: claims["email"],
     firstName: claims["first_name"],
-    lastName: claims["last_name"],
-    profileImageUrl: claims["profile_image_url"],
+    lastName: claims["last_name"]
   });
+  
+  try {
+    const result = await storage.upsertUser({
+      id: claims["sub"],
+      email: claims["email"],
+      firstName: claims["first_name"],
+      lastName: claims["last_name"],
+      profileImageUrl: claims["profile_image_url"],
+    });
+    console.log("[Auth] User upserted successfully:", result.id);
+    return result;
+  } catch (error) {
+    console.error("[Auth] Failed to upsert user:", error);
+    throw error;
+  }
 }
 
 export async function setupAuth(app: Express) {
